@@ -44,7 +44,7 @@ export default async function handler(req:NextApiRequest,res:NextApiResponse){
   const page=Number.isFinite(rawPage)?Math.max(0,Math.min(100000,Math.floor(rawPage))):0
   const from=page*PAGE_SIZE
   const {data:rows,error,count}=await db.from('ai_moderation_logs')
-   .select('id,user_id,content,allowed,flagged,decision,created_at,image_path,categories',{count:'exact'})
+   .select('id,user_id,content,allowed,flagged,decision,created_at,image_path,categories,context',{count:'exact'})
    .not('image_path','is',null)
    .order('created_at',{ascending:false})
    .range(from,from+PAGE_SIZE-1)
