@@ -13,7 +13,7 @@ export default function IndividualPage() {
   const [accepted,setAccepted]=useState(false)
   const [ageCheckDone,setAgeCheckDone]=useState(false)
   const [adultRestricted,setAdultRestricted]=useState(false)
-  const [activeTab,setActiveTab]=useState<'fil'|'reglement'>('fil')
+  const [activeTab,setActiveTab]=useState<'fil'|'reglement'|'perchance'>('fil')
   const [posts,setPosts]=useState<Post[]>([])
   const [userId,setUserId]=useState('')
   const [canModerate,setCanModerate]=useState(false)
@@ -160,6 +160,7 @@ export default function IndividualPage() {
             <div role="tablist" aria-label="Navigation Individuel" style={{display:'flex',gap:8,marginBottom:16}}>
               <button type="button" role="tab" aria-selected={activeTab==='fil'} onClick={()=>setActiveTab('fil')} style={{padding:'10px 16px',borderRadius:12,border:0,fontWeight:700,background:activeTab==='fil'?'#6d28d9':'var(--card,#fff)',color:activeTab==='fil'?'#fff':'inherit'}}>Publications</button>
               <button type="button" role="tab" aria-selected={activeTab==='reglement'} onClick={()=>setActiveTab('reglement')} style={{padding:'10px 16px',borderRadius:12,border:'1px solid rgba(245,158,11,.5)',fontWeight:700,background:activeTab==='reglement'?'#b45309':'var(--card,#fff)',color:activeTab==='reglement'?'#fff':'inherit'}}>📜 Règlement</button>
+              <button type="button" role="tab" aria-selected={activeTab==='perchance'} onClick={()=>setActiveTab('perchance')} style={{padding:'10px 16px',borderRadius:12,border:'1px solid rgba(124,58,237,.45)',fontWeight:700,background:activeTab==='perchance'?'#6d28d9':'var(--card,#fff)',color:activeTab==='perchance'?'#fff':'inherit'}}>✨ Perchance 18+</button>
             </div>
             {activeTab==='reglement'?<section className="card" style={{padding:20,lineHeight:1.65}}>
               <h2>Règlement de l’espace Individuel</h2>
@@ -173,6 +174,17 @@ export default function IndividualPage() {
               <h3>Modération et signalements</h3>
               <p>Les images de cet espace ne sont pas vérifiées automatiquement par IA. Les protections techniques restent actives. Les membres peuvent signaler un contenu ; les administrateurs peuvent l’examiner, le retirer et prendre des mesures sur le compte en cas d’abus.</p>
               <p><b>Important :</b> l’absence de vérification IA ne signifie pas l’absence de règles ni une autorisation de publier n’importe quel contenu. Seuls les membres adultes peuvent accéder à cet espace après avoir lu et accepté ces conditions.</p>
+              <button type="button" onClick={()=>setActiveTab('fil')} style={{padding:'11px 16px',border:0,borderRadius:12,background:'#6d28d9',color:'#fff',fontWeight:700}}>Retour aux publications</button>
+            </section>:activeTab==='perchance'?<section className="card" style={{padding:22,lineHeight:1.65,border:'1px solid rgba(124,58,237,.35)'}}>
+              <p style={{fontWeight:800,letterSpacing:'.08em',fontSize:12,color:'#7c3aed'}}>SERVICE EXTERNE · 18+</p>
+              <h2 style={{marginTop:6}}>✨ Perchance</h2>
+              <p>Perchance est le service externe que tu souhaites retrouver dans l’espace 18+. Cette rubrique est maintenant visible ici, mais son ouverture reste verrouillée tant qu’une vérification d’âge fiable et respectueuse de la vie privée n’est pas opérationnelle.</p>
+              <div role="status" style={{padding:14,borderRadius:12,background:'rgba(245,158,11,.10)',border:'1px solid rgba(245,158,11,.35)',margin:'16px 0'}}>
+                <b>Accès non activé</b>
+                <p style={{margin:'6px 0 0'}}>Une date de naissance déclarée, une simple validation par un modérateur ou une estimation de l’âge à partir d’un selfie ne prouvent pas qu’une personne a 18 ans. Aucun selfie ni document d’identité ne sera demandé ou stocké par cette rubrique.</p>
+              </div>
+              <p>Avant d’activer Perchance, Weshbien2 doit connecter un moyen indépendant de preuve de majorité qui ne transmet au site que le résultat « 18 ans ou plus », sans conserver la pièce justificative. Le site n’a pas encore de fournisseur de vérification configuré.</p>
+              <p style={{fontSize:13,opacity:.8}}>Aucune redirection vers Perchance n’est proposée tant que cette condition n’est pas remplie. Cela évite de contourner le contrôle d’âge du service externe.</p>
               <button type="button" onClick={()=>setActiveTab('fil')} style={{padding:'11px 16px',border:0,borderRadius:12,background:'#6d28d9',color:'#fff',fontWeight:700}}>Retour aux publications</button>
             </section>:<>
 
