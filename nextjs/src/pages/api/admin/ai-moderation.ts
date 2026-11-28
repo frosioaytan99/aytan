@@ -56,6 +56,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     if(req.method==='PATCH'){
+      if(role?.role!=='admin')return res.status(403).json({error:'admin_access_required'})
       const enabled=req.body?.enabled
       const blockedCategories=req.body?.blocked_categories
       if(typeof enabled!=='boolean'||!Array.isArray(blockedCategories)||blockedCategories.some((x:any)=>typeof x!=='string'||!CATEGORIES.includes(x))) {

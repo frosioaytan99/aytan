@@ -1,5 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { createClient } from '@supabase/supabase-js'
+import { consumeApiRateLimit } from '../../lib/rateLimit'
 import sharp from 'sharp'
 
 export const config = {
@@ -82,6 +83,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (authData.user.is_anonymous) return res.status(403).json({ error: 'guest_uploads_not_allowed' })
 
     const adminDb = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } })
+    const rateAllowed = await consumeApiRateLimit(adminDb, 'image-moderation:' + authData.user.id, 6, 60)
+    if (rateAllowed === null) return res.status(503).json({ error: 'rate_limit_check_unavailable' })
+    if (!rateAllowed) return res.status(429).json({ error: 'rate_limit_exceeded', retry_after_seconds: 60 })
     const purpose = req.body?.purpose === 'private_message' ? 'private_message' : null
     const recipientId = typeof req.body?.recipient_id === 'string' ? req.body.recipient_id.trim() : ''
     let uploadContext: Record<string, any> = {}
@@ -167,13 +171,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     // content that appears briefly during playback.
     const frames: Buffer[] = []
     if (mime === 'image/gif') {
-      let metadata: sharp.Metadata
+      let frameCount = 1
       try {
-        metadata = await sharp(bytes, { animated: true, limitInputPixels: 40_000_000 }).metadata()
+        const metadata = await sharp(bytes, { animated: true, limitInputPixels: 40_000_000 }).metadata()
+        frameCount = metadata.pages || 1
       } catch {
         return res.status(400).json({ error: 'gif_decode_failed', message: 'Ce GIF ne peut pas être analysé en toute sécurité. Essaie un autre fichier.' })
       }
-      const frameCount = metadata.pages || 1
       if (frameCount > 120) {
         return res.status(400).json({ error: 'gif_too_many_frames', message: 'Ce GIF contient trop d’images pour être vérifié. Envoie un GIF plus court.' })
       }

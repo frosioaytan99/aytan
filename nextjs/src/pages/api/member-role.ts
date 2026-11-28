@@ -28,6 +28,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (authError || !authData.user) return res.status(401).json({ error: 'invalid_session' })
 
     const adminClient = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } })
+    if (targetId !== authData.user.id) {
+      const { data: callerRole, error: callerRoleError } = await adminClient.from('user_roles').select('role').eq('user_id', authData.user.id).maybeSingle()
+      if (callerRoleError) return res.status(503).json({ error: 'role_lookup_failed' })
+      if (!['admin', 'moderator'].includes(callerRole?.role || '')) return res.status(403).json({ error: 'self_role_lookup_only' })
+    }
     const { data, error } = await adminClient.from('user_roles').select('role').eq('user_id', targetId).maybeSingle()
     if (error) return res.status(503).json({ error: 'role_lookup_failed' })
     const role = data?.role === 'admin' ? 'admin' : data?.role === 'moderator' ? 'moderator' : 'member'
