@@ -37,7 +37,7 @@ const menuItems: [string, string, string][] = [
 export default function App({ Component, pageProps }: AppProps) {
   const [notice, setNotice] = useState('')
   const [noticeHref, setNoticeHref] = useState('/notifications')
-  const [theme, setTheme] = useState<'light' | 'dark'>('light')
+  const [theme, setTheme] = useState<'light' | 'dark'>('dark')
   const [unread, setUnread] = useState(0)
   const [unreadMessages, setUnreadMessages] = useState(0)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -94,9 +94,11 @@ export default function App({ Component, pageProps }: AppProps) {
     let active = true
     try {
       const saved = window.localStorage.getItem('weshbien-theme')
-      const initial = saved === 'dark' ? 'dark' : 'light'
+      const initial = saved === 'light' ? 'light' : 'dark'
+      const savedAppTheme = window.localStorage.getItem('weshbien-app-theme') || 'cyberpunk'
       setTheme(initial)
       document.documentElement.dataset.theme = initial
+      document.documentElement.dataset.appTheme = savedAppTheme
     } catch {}
     const onNotice = (event: Event) => {
       const detail = (event as CustomEvent).detail
