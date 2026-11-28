@@ -33,7 +33,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const userId = authData.user.id
     const { data: role, error: roleError } = await db.from('user_roles').select('role').eq('user_id', userId).maybeSingle()
     if (roleError) return res.status(503).json({ error: 'role_check_failed' })
-    const isStaff = ['admin', 'moderator'].includes(role?.role || '')
+    const isAdmin = role?.role === 'admin'
+    const isStaff = isAdmin || role?.role === 'moderator'
 
     if (req.method === 'GET') {
       if (req.query.scope === 'moderation') {
@@ -71,8 +72,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       if (approvedError || latestError) return res.status(503).json({ error: 'verification_status_failed' })
       return res.status(200).json({
         age_eligible: ageEligible,
-        verified: ageEligible && !!approved,
-        admin_bypass: false,
+        verified: ageEligible && (isAdmin || !!approved),
+        admin_bypass: ageEligible && isAdmin,
         verified_at: approved?.reviewed_at || null,
         request: latest || null
       })
