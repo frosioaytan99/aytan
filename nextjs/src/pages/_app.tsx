@@ -24,18 +24,7 @@ function NavIcon({name}:{name:string}) {
 
 function WeshbienLogo() {
  return <span className="brand-mark brand-mark-royal" aria-hidden="true">
-  <svg viewBox="0 0 100 100" role="presentation" focusable="false">
-   <defs>
-    <linearGradient id="wb-violet" x1="20" y1="15" x2="82" y2="88" gradientUnits="userSpaceOnUse"><stop stopColor="#F7B5FF"/><stop offset=".35" stopColor="#C12CFF"/><stop offset=".68" stopColor="#6900E8"/><stop offset="1" stopColor="#ED68FF"/></linearGradient>
-    <linearGradient id="wb-gold" x1="22" y1="5" x2="70" y2="35" gradientUnits="userSpaceOnUse"><stop stopColor="#FFF5B0"/><stop offset=".4" stopColor="#FFC13B"/><stop offset="1" stopColor="#D47A00"/></linearGradient>
-    <filter id="wb-glow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="2.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-   </defs>
-   <circle cx="50" cy="55" r="43" fill="none" stroke="#A52BFF" strokeWidth="2.2" opacity=".8"/>
-   <path d="M17 37 L30 76 Q32 81 36 73 L49 48 Q51 44 54 49 L67 74 Q71 82 75 73 L87 38" fill="none" stroke="url(#wb-violet)" strokeWidth="11" strokeLinecap="round" strokeLinejoin="round" filter="url(#wb-glow)"/>
-   <path d="M18 29 L23 12 L36 25 L49 5 L62 25 L76 12 L82 30 Q51 43 18 29Z" fill="url(#wb-gold)" stroke="#FFE9A0" strokeWidth="2" strokeLinejoin="round"/>
-   <path d="M19 30 Q50 43 81 30 L78 36 Q50 49 22 36Z" fill="#C77A08" stroke="#FFE9A0" strokeWidth="1.5"/>
-   <path d="M44 25 L50 15 L56 25 L50 32Z" fill="#7900D8" stroke="#FFF0FF" strokeWidth="1.3"/>
-  </svg>
+  <img src="/weshbien-logo.webp" alt="" />
  </span>
 }
 
