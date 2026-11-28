@@ -171,13 +171,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     // content that appears briefly during playback.
     const frames: Buffer[] = []
     if (mime === 'image/gif') {
-      let metadata: sharp.Metadata
+      let frameCount = 1
       try {
-        metadata = await sharp(bytes, { animated: true, limitInputPixels: 40_000_000 }).metadata()
+        const metadata = await sharp(bytes, { animated: true, limitInputPixels: 40_000_000 }).metadata()
+        frameCount = metadata.pages || 1
       } catch {
         return res.status(400).json({ error: 'gif_decode_failed', message: 'Ce GIF ne peut pas être analysé en toute sécurité. Essaie un autre fichier.' })
       }
-      const frameCount = metadata.pages || 1
       if (frameCount > 120) {
         return res.status(400).json({ error: 'gif_too_many_frames', message: 'Ce GIF contient trop d’images pour être vérifié. Envoie un GIF plus court.' })
       }
