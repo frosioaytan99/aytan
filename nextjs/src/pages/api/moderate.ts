@@ -1,6 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { createClient } from '@supabase/supabase-js'
-import { consumeApiRateLimit } from '@/lib/rateLimit'
+import { consumeApiRateLimit } from '../../lib/rateLimit'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
@@ -52,7 +52,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     const functionUrl = `${supabaseUrl.replace(/\/+$/, '')}/functions/v1/moderate`
-    const rateAllowed = await consumeApiRateLimit(adminDb, 'message-moderation:' + userData.user.id, 30, 60)
+    const rateAllowed = await consumeApiRateLimit(adminClient, 'message-moderation:' + userData.user.id, 30, 60)
     if (rateAllowed === null) return res.status(503).json({ error: 'rate_limit_check_unavailable' })
     if (!rateAllowed) return res.status(429).json({ error: 'rate_limit_exceeded', retry_after_seconds: 60 })
     const response = await fetch(functionUrl, {
