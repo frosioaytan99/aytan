@@ -1,29 +1,38 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { createClient } from '@supabase/supabase-js'
+import sharp from 'sharp'
 
 const PROMPT = "Décris précisément et uniquement ce qui est objectivement visible : personnes sans tenter de les identifier, vêtements, objets, décor, texte lisible et actions observables. Explique les éléments visibles utiles à la compréhension de l’alerte, sans jugement. Ne déduis jamais l’identité, l’âge, l’origine, la santé ou les intentions. Signale les zones floues ou ambiguës. Réponds en français, de façon factuelle et concise."
 
-async function describeImage(bytes: Buffer, mime: string, keys: string[]): Promise<string | null> {
+type VisionResult = { description: string | null; error: string | null }
+
+async function describeImage(bytes: Buffer, keys: string[]): Promise<VisionResult> {
   const content = [
     { type: 'text', text: PROMPT },
-    { type: 'image_url', image_url: { url: 'data:' + mime + ';base64,' + bytes.toString('base64'), detail: 'high' } },
+    { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + bytes.toString('base64'), detail: 'high' } },
   ]
+  let lastError = 'empty_response'
   for (const key of keys) {
     try {
       const response = await fetch('https://api.openai.com/v1/chat/completions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
-        body: JSON.stringify({ model: 'gpt-4.1-mini', temperature: 0.1, max_tokens: 240, messages: [{ role: 'user', content }] }),
+        body: JSON.stringify({ model: 'gpt-4.1-mini', temperature: 0.1, max_tokens: 300, messages: [{ role: 'user', content }] }),
       })
-      if (!response.ok) continue
-      const payload = await response.json()
+      const payload = await response.json().catch(() => null)
+      if (!response.ok) {
+        const code = payload?.error?.code || payload?.error?.type || 'unknown_error'
+        lastError = 'openai_http_' + response.status + ':' + String(code).slice(0, 100)
+        continue
+      }
       const value = payload?.choices?.[0]?.message?.content
-      if (typeof value === 'string' && value.trim()) return value.trim().slice(0, 1400)
+      if (typeof value === 'string' && value.trim()) return { description: value.trim().slice(0, 1400), error: null }
+      lastError = 'openai_empty_description'
     } catch {
-      // Continue with the configured backup key when available.
+      lastError = 'openai_network_error'
     }
   }
-  return null
+  return { description: null, error: lastError }
 }
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
@@ -75,17 +84,37 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         description = "Image indisponible : le fichier original n’est plus présent dans le stockage privé."
         unavailable++
       } else {
-        const mime = file.type && file.type.startsWith('image/') ? file.type : 'image/jpeg'
-        const bytes = Buffer.from(await file.arrayBuffer())
-        description = await describeImage(bytes, mime, keys)
-      }
-      if (!description) {
-        failed++
-        continue
+        try {
+          const original = Buffer.from(await file.arrayBuffer())
+          // Normalize every stored format (including WebP/GIF) to a small JPEG
+          // so Vision receives a consistent, supported image MIME type.
+          const normalized = await sharp(original, { animated: false, limitInputPixels: 40_000_000 })
+            .rotate()
+            .resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true })
+            .jpeg({ quality: 86 })
+            .toBuffer()
+          const result = await describeImage(normalized, keys)
+          description = result.description
+          if (!description) {
+            const context = log.context && typeof log.context === 'object' ? log.context : {}
+            await db.from('ai_moderation_logs')
+              .update({ context: { ...context, visual_description_error: result.error, visual_description_attempted_at: new Date().toISOString() } })
+              .eq('id', log.id)
+            failed++
+            continue
+          }
+        } catch {
+          const context = log.context && typeof log.context === 'object' ? log.context : {}
+          await db.from('ai_moderation_logs')
+            .update({ context: { ...context, visual_description_error: 'image_decode_or_conversion_failed', visual_description_attempted_at: new Date().toISOString() } })
+            .eq('id', log.id)
+          failed++
+          continue
+        }
       }
       const context = log.context && typeof log.context === 'object' ? log.context : {}
       const { error: updateError } = await db.from('ai_moderation_logs')
-        .update({ context: { ...context, visual_description: description } })
+        .update({ context: { ...context, visual_description: description, visual_description_error: null, visual_description_attempted_at: new Date().toISOString() } })
         .eq('id', log.id)
       if (updateError) {
         failed++
