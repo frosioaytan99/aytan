@@ -15,6 +15,35 @@ const MIME_EXTENSIONS: Record<string, string> = {
   'image/gif': 'gif',
 }
 
+
+async function describeFlaggedFrames(frames: Buffer[], indices: number[], keys: string[]): Promise<string | null> {
+  const selected = indices.slice(0, 3).map(index => frames[index]).filter(Boolean)
+  if (!selected.length || !keys.length) return null
+  const imageContent: any[] = [{
+    type: 'text',
+    text: "Décris uniquement les éléments objectivement visibles dans cette image, en français. Si un contenu problématique est visible, indique précisément ce qui est visible et pourquoi cela peut relever de la modération. Ne déduis jamais l'identité, l'âge, l'origine, la santé ou les intentions d'une personne. Ne transforme pas une possibilité en certitude. Si l'image est ambiguë ou si le détail est illisible, dis-le. Réponse courte, factuelle, sans jugement."
+  }]
+  for (const frame of selected) {
+    imageContent.push({ type: 'image_url', image_url: { url: 'data:image/png;base64,' + frame.toString('base64'), detail: 'high' } })
+  }
+  for (const key of keys) {
+    try {
+      const response = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
+        body: JSON.stringify({ model: 'gpt-4.1-mini', temperature: 0.1, max_tokens: 180, messages: [{ role: 'user', content: imageContent }] }),
+      })
+      if (!response.ok) continue
+      const payload = await response.json()
+      const description = payload?.choices?.[0]?.message?.content
+      if (typeof description === 'string' && description.trim()) return description.trim().slice(0, 900)
+    } catch {
+      // Try the backup key if the primary vision request fails.
+    }
+  }
+  return null
+}
+
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   res.setHeader('Cache-Control', 'no-store')
   if (req.method !== 'POST') {
@@ -243,6 +272,18 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     scores.frames_analyzed = allResults.length
     const result = { flagged, categories, category_scores: scores }
 
+    const relevantFrames = allResults
+      .map((item, index) => ({ item, index }))
+      .filter(({ item }) => item?.flagged === true || Object.values(item?.categories || {}).some(value => value === true))
+      .map(({ index }) => index)
+    const visualDescription = (flagged || blocked)
+      ? await describeFlaggedFrames(frames, relevantFrames.length ? relevantFrames : [0], moderationKeys)
+      : null
+    const categoryNames = Object.entries(categories).filter(([, value]) => value).map(([name]) => name.replaceAll('/', ' / '))
+    const moderationExplanation = visualDescription
+      ? 'Description visuelle : ' + visualDescription
+      : 'La modération automatique a détecté un élément à vérifier, mais la description visuelle détaillée est indisponible. Aucune autre précision ne peut être affirmée.'
+
     // Keep the original image in the private bucket so an authorized moderator
     // can inspect exactly what the model analyzed. The path is never exposed to members.
     const ext = MIME_EXTENSIONS[mime]
@@ -255,7 +296,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     const { error: logError } = await adminDb.from('ai_moderation_logs').insert({
       user_id: authData.user.id,
-      content: mime === 'image/gif' ? '[GIF animé analysé image par image par l’IA]' : '[Photo analysée par l’IA]',
+      content: (blocked ? 'Image bloquée automatiquement. ' : 'Image signalée pour vérification. ') + moderationExplanation + (categoryNames.length ? ' Catégories techniques : ' + categoryNames.join(', ') + '.' : ''),
       image_path: path,
       allowed: !blocked,
       flagged: result.flagged === true,
@@ -272,7 +313,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (blocked) {
       return res.status(400).json({
         error: 'explicit_image_blocked',
-        message: 'Cette image ou ce GIF semble contenir du contenu sexuel, violent ou dangereux. Il ne peut pas être envoyé sur Weshbien2.',
+        message: 'Cette image a été bloquée par la modération automatique. ' + moderationExplanation + (categoryNames.length ? ' Catégories détectées : ' + categoryNames.join(', ') + '.' : ''),
+        visual_description: visualDescription,
       })
     }
 
