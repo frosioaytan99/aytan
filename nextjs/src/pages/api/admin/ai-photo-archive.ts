@@ -49,9 +49,15 @@ export default async function handler(req:NextApiRequest,res:NextApiResponse){
    .order('created_at',{ascending:false})
    .range(from,from+PAGE_SIZE-1)
   if(error)return res.status(503).json({error:'archive_read_failed'})
+  const userIds=Array.from(new Set((rows||[]).map(row=>row.user_id).filter((id):id is string=>typeof id==='string'&&id.length>0)))
+  const {data:profiles,error:profilesError}=userIds.length
+   ? await db.from('profiles').select('id,username,display_name').in('id',userIds)
+   : {data:[],error:null}
+  if(profilesError)return res.status(503).json({error:'archive_profiles_read_failed'})
+  const profileById=new Map((profiles||[]).map(profile=>[profile.id,profile]))
   const photos=await Promise.all((rows||[]).map(async row=>{
    const {data}=await db.storage.from('community-private').createSignedUrl(row.image_path,900)
-   return {...row,image_url:data?.signedUrl||null}
+   return {...row,image_url:data?.signedUrl||null,user_profile:row.user_id?profileById.get(row.user_id)||null:null}
   }))
   return res.status(200).json({photos,total:count||0,page,page_size:PAGE_SIZE})
  }catch{
