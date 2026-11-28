@@ -91,15 +91,25 @@ export default function ModerationPage(){
   setArchiveLoading(false)
  }
  async function describeOldImages(){
-  setArchiveLoading(true);setArchiveStatus('Analyse des anciennes alertes IA…')
+  setArchiveLoading(true);setArchiveStatus('Analyse de toutes les anciennes alertes IA…')
   try{
    const {data:{session}}=await supabase.auth.getSession()
    if(!session?.access_token)throw new Error('Session expirée. Reconnecte-toi.')
-   const response=await fetch('/api/admin/ai-moderation-descriptions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token},body:JSON.stringify({limit:4})})
-   const payload=await response.json().catch(()=>null)
-   if(!response.ok)throw new Error(payload?.error||'Erreur serveur')
-   setDescriptionRemaining(Number(payload?.remaining)||0)
-   setArchiveStatus((Number(payload?.processed)||0)+' description(s) enregistrée(s). '+(Number(payload?.remaining)||0)+' ancienne(s) alerte(s) restante(s).'+(payload?.failed?' '+payload.failed+' image(s) à réessayer.':''))
+   let totalProcessed=0;let remaining=1;let failed=0;let unavailable=0
+   while(remaining>0){
+    const response=await fetch('/api/admin/ai-moderation-descriptions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token},body:JSON.stringify({limit:4})})
+    const payload=await response.json().catch(()=>null)
+    if(!response.ok)throw new Error(payload?.error||'Erreur serveur')
+    const processed=Number(payload?.processed)||0
+    remaining=Number(payload?.remaining)||0
+    failed+=Number(payload?.failed)||0
+    unavailable+=Number(payload?.unavailable)||0
+    totalProcessed+=processed
+    setDescriptionRemaining(remaining)
+    setArchiveStatus(totalProcessed+' description(s) enregistrée(s) ; '+remaining+' ancienne(s) alerte(s) restante(s)…')
+    if(processed===0||failed>0)break
+   }
+   setArchiveStatus(totalProcessed+' description(s) enregistrée(s). '+remaining+' restante(s).'+(unavailable?' '+unavailable+' image(s) indisponible(s).':'')+(failed?' '+failed+' analyse(s) à réessayer.':''))
    await loadArchive(archivePage)
    await load()
   }catch(e:any){setArchiveStatus('Analyse impossible : '+(e.message||'erreur'))}
