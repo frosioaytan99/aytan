@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabaseClient'
 import MemberAvatar from '../components/MemberAvatar'
 import CommunityImage from '../components/CommunityImage'
 import { isAllowedCommunityImage, communityImageExtension } from '../lib/communityMedia'
+import { uploadModeratedCommunityImage } from '../lib/uploadModeratedCommunityImage'
 
 type Comment = { id:string; post_id:string; author_id:string; body:string; created_at:string; profile?:any }
 type Post = { id:string; author_id:string; body:string; image_urls:string[]; created_at:string; is_anonymous?:boolean; profile?:any; likes:number; liked:boolean; comments:Comment[] }
@@ -30,6 +31,12 @@ export default function IndividualPage() {
   const [verificationConsent,setVerificationConsent]=useState(false)
   const [verificationBusy,setVerificationBusy]=useState(false)
   const [verificationStatus,setVerificationStatus]=useState('')
+  const [perchanceImage,setPerchanceImage]=useState<File|null>(null)
+  const [perchanceTargets,setPerchanceTargets]=useState<any[]>([])
+  const [perchanceTargetId,setPerchanceTargetId]=useState('')
+  const [perchanceTargetsLoading,setPerchanceTargetsLoading]=useState(false)
+  const [perchanceSendBusy,setPerchanceSendBusy]=useState(false)
+  const [perchanceTransferStatus,setPerchanceTransferStatus]=useState('')
 
   async function loadPerchanceStatus(){
     const {data:{session}}=await supabase.auth.getSession()
@@ -38,6 +45,47 @@ export default function IndividualPage() {
     const payload=await response.json().catch(()=>null)
     if(!response.ok)throw new Error(payload?.error||'Vérification indisponible')
     setPerchanceVerification(payload)
+  }
+
+  async function loadPerchanceTransferTargets(){
+    if(perchanceTargetsLoading)return
+    setPerchanceTargetsLoading(true);setPerchanceTransferStatus('Chargement des discussions…')
+    try{
+      const {data:{user}}=await supabase.auth.getUser()
+      if(!user)throw new Error('Session expirée. Reconnecte-toi.')
+      const {data:history,error}=await supabase.from('messages').select('sender,recipient').or('sender.eq.'+user.id+',recipient.eq.'+user.id).order('created_at',{ascending:false}).limit(300)
+      if(error)throw error
+      const ids=[...new Set((history||[]).map((row:any)=>row.sender===user.id?row.recipient:row.sender).filter((id:string)=>id&&id!==user.id))]
+      const {data:profiles,error:profileError}=ids.length?await supabase.from('profiles').select('id,display_name,username').in('id',ids):{data:[],error:null}
+      if(profileError)throw profileError
+      setPerchanceTargets(profiles||[])
+      setPerchanceTransferStatus(profiles?.length?'Choisis la discussion de destination.':'Aucune discussion trouvée. Échange d’abord avec un membre.')
+    }catch(error:any){setPerchanceTransferStatus(error?.message||'Impossible de charger les discussions.')}
+    finally{setPerchanceTargetsLoading(false)}
+  }
+
+  async function sendPerchanceImage(){
+    if(!perchanceImage||!perchanceTargetId||perchanceSendBusy)return
+    if(!isAllowedCommunityImage(perchanceImage)){setPerchanceTransferStatus('Image JPG, PNG, WEBP ou GIF de 8 Mo maximum.');return}
+    if(!window.confirm('Envoyer cette image créée avec Perchance dans la discussion sélectionnée ? Elle sera vérifiée avant envoi.'))return
+    setPerchanceSendBusy(true);setPerchanceTransferStatus('Vérification de l’image…')
+    let uploadedPath=''
+    try{
+      const {data:{user}}=await supabase.auth.getUser()
+      if(!user)throw new Error('Session expirée. Reconnecte-toi.')
+      await uploadModeratedCommunityImage(perchanceImage,'private_message',perchanceTargetId)
+      setPerchanceTransferStatus('Envoi de la photo…')
+      const ext=communityImageExtension(perchanceImage)
+      uploadedPath=user.id+'/'+perchanceTargetId+'/'+Date.now()+'-'+Math.random().toString(36).slice(2,10)+'.'+ext
+      const {error:uploadError}=await supabase.storage.from('chat-attachments').upload(uploadedPath,perchanceImage,{contentType:perchanceImage.type,upsert:false})
+      if(uploadError)throw uploadError
+      const {error:messageError}=await supabase.from('messages').insert({sender:user.id,recipient:perchanceTargetId,subject:'Image créée avec Perchance',body:'Image créée avec Perchance',attachment_path:uploadedPath,attachment_type:'image'})
+      if(messageError)throw messageError
+      setPerchanceImage(null);setPerchanceTransferStatus('Image envoyée dans la discussion !')
+    }catch(error:any){
+      if(uploadedPath)await supabase.storage.from('chat-attachments').remove([uploadedPath])
+      setPerchanceTransferStatus(error?.message||'Le transfert a échoué.')
+    }finally{setPerchanceSendBusy(false)}
   }
 
   async function submitPerchanceVerification(e:any){
@@ -256,6 +304,23 @@ export default function IndividualPage() {
                 </label>
                 <button type="submit" disabled={verificationBusy||!verificationConsent||!verificationFile} style={{padding:'12px 16px',border:0,borderRadius:12,background:'#6d28d9',color:'#fff',fontWeight:800}}>{verificationBusy?'Envoi…':perchanceVerification?.request?.status==='invited'?'Accepter et envoyer ma photo':'Envoyer ma demande'}</button>
               </form>}
+              {(perchanceVerification?.admin_bypass||perchanceVerification?.verified)&&<div style={{margin:'18px 0',padding:16,borderRadius:12,border:'1px solid rgba(124,58,237,.35)',display:'grid',gap:10}}>
+                <h3 style={{margin:0}}>📨 Envoyer une image Perchance dans une discussion</h3>
+                <p style={{margin:0,fontSize:13}}>Enregistre d’abord l’image créée sur Perchance sur ton téléphone, puis sélectionne-la ici. Elle sera vérifiée avant d’être envoyée.</p>
+                <label style={{display:'grid',gap:6}}>Image créée
+                  <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={e=>setPerchanceImage(e.target.files?.[0]||null)} disabled={perchanceSendBusy}/>
+                </label>
+                {perchanceImage&&<small>Image sélectionnée : {perchanceImage.name}</small>}
+                <button type="button" onClick={()=>void loadPerchanceTransferTargets()} disabled={perchanceTargetsLoading||perchanceSendBusy} style={{padding:10,borderRadius:10}}> {perchanceTargetsLoading?'Chargement…':'Charger mes discussions'} </button>
+                {perchanceTargets.length>0&&<label style={{display:'grid',gap:6}}>Discussion de destination
+                  <select value={perchanceTargetId} onChange={e=>setPerchanceTargetId(e.target.value)} style={{padding:11,borderRadius:10,background:'transparent',color:'inherit',border:'1px solid #8888'}}>
+                    <option value="">Sélectionner un membre…</option>
+                    {perchanceTargets.map(target=><option key={target.id} value={target.id}>{target.display_name||target.username||'Membre'}{target.username?' (@'+target.username+')':''}</option>)}
+                  </select>
+                </label>}
+                <button type="button" onClick={()=>void sendPerchanceImage()} disabled={!perchanceImage||!perchanceTargetId||perchanceSendBusy} style={{padding:'12px 16px',border:0,borderRadius:12,background:'#6d28d9',color:'#fff',fontWeight:800}}>{perchanceSendBusy?'Envoi…':'Envoyer dans la discussion'}</button>
+                {perchanceTransferStatus&&<p role="status" style={{margin:0,fontSize:13}}>{perchanceTransferStatus}</p>}
+              </div>}
               {verificationStatus&&<p role="status" style={{fontSize:13}}>{verificationStatus}</p>}
               {perchanceVerification?.request?.status==='rejected'&&!perchanceVerification?.verified&&<p style={{fontSize:13}}>La dernière demande a été refusée. Tu peux en déposer une nouvelle si un modérateur peut confirmer personnellement ta majorité.</p>}
               <p style={{fontSize:12,opacity:.8}}>Les demandes ne sont accessibles qu’aux administrateurs et modérateurs. La photo est stockée dans un espace privé et supprimée après la décision. Une approbation n’est possible que si le modérateur confirme connaître personnellement la personne et pouvoir confirmer sa majorité à partir d’informations fiables, indépendantes de la photo.</p>
