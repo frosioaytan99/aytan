@@ -1,0 +1,107 @@
+import type { NextApiRequest, NextApiResponse } from 'next'
+import { createClient } from '@supabase/supabase-js'
+
+const PROMPT = "Décris précisément et uniquement ce qui est objectivement visible : personnes sans tenter de les identifier, vêtements, objets, décor, texte lisible et actions observables. Explique les éléments visibles utiles à la compréhension de l’alerte, sans jugement. Ne déduis jamais l’identité, l’âge, l’origine, la santé ou les intentions. Signale les zones floues ou ambiguës. Réponds en français, de façon factuelle et concise."
+
+async function describeImage(bytes: Buffer, mime: string, keys: string[]): Promise<string | null> {
+  const content = [
+    { type: 'text', text: PROMPT },
+    { type: 'image_url', image_url: { url: 'data:' + mime + ';base64,' + bytes.toString('base64'), detail: 'high' } },
+  ]
+  for (const key of keys) {
+    try {
+      const response = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
+        body: JSON.stringify({ model: 'gpt-4.1-mini', temperature: 0.1, max_tokens: 240, messages: [{ role: 'user', content }] }),
+      })
+      if (!response.ok) continue
+      const payload = await response.json()
+      const value = payload?.choices?.[0]?.message?.content
+      if (typeof value === 'string' && value.trim()) return value.trim().slice(0, 1400)
+    } catch {
+      // Continue with the configured backup key when available.
+    }
+  }
+  return null
+}
+
+export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+  res.setHeader('Cache-Control', 'no-store, private')
+  if (req.method !== 'POST') {
+    res.setHeader('Allow', 'POST')
+    return res.status(405).json({ error: 'method_not_allowed' })
+  }
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL
+  const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  const service = process.env.SUPABASE_SERVICE_ROLE_KEY
+  const keys = [...new Set([process.env.OPENAI_API_KEY, process.env.OPENAI_API_KEY_BACKUP].filter((key): key is string => Boolean(key?.trim())))]
+  if (!url || !anon || !service) return res.status(503).json({ error: 'moderation_not_configured' })
+  if (!keys.length) return res.status(503).json({ error: 'vision_api_not_configured' })
+  const header = req.headers.authorization || ''
+  const token = typeof header === 'string' && header.startsWith('Bearer ') ? header.slice(7).trim() : ''
+  if (!token) return res.status(401).json({ error: 'authentication_required' })
+
+  try {
+    const auth = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } })
+    const { data: authData, error: authError } = await auth.auth.getUser(token)
+    if (authError || !authData.user) return res.status(401).json({ error: 'invalid_session' })
+    const db = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } })
+    const { data: role, error: roleError } = await db.from('user_roles').select('role').eq('user_id', authData.user.id).maybeSingle()
+    if (roleError) return res.status(503).json({ error: 'role_check_failed' })
+    if (!['admin', 'moderator'].includes(role?.role || '')) return res.status(403).json({ error: 'moderator_access_required' })
+
+    const { data: rows, error } = await db.from('ai_moderation_logs')
+      .select('id,image_path,context')
+      .eq('flagged', true)
+      .not('image_path', 'is', null)
+      .order('created_at', { ascending: true })
+      .limit(100)
+    if (error) return res.status(503).json({ error: 'moderation_history_read_failed' })
+    const pending = (rows || []).filter(row => {
+      const context = row.context && typeof row.context === 'object' ? row.context : {}
+      return !context.visual_description
+    })
+    const rawLimit = Number(req.body?.limit || 4)
+    const limit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(5, Math.floor(rawLimit))) : 4
+    let processed = 0
+    let unavailable = 0
+    let failed = 0
+
+    for (const log of pending.slice(0, limit)) {
+      const { data: file, error: downloadError } = await db.storage.from('community-private').download(log.image_path)
+      let description: string | null = null
+      if (downloadError || !file) {
+        description = "Image indisponible : le fichier original n’est plus présent dans le stockage privé."
+        unavailable++
+      } else {
+        const mime = file.type && file.type.startsWith('image/') ? file.type : 'image/jpeg'
+        const bytes = Buffer.from(await file.arrayBuffer())
+        description = await describeImage(bytes, mime, keys)
+      }
+      if (!description) {
+        failed++
+        continue
+      }
+      const context = log.context && typeof log.context === 'object' ? log.context : {}
+      const { error: updateError } = await db.from('ai_moderation_logs')
+        .update({ context: { ...context, visual_description: description } })
+        .eq('id', log.id)
+      if (updateError) {
+        failed++
+        continue
+      }
+      processed++
+    }
+
+    return res.status(200).json({
+      processed,
+      unavailable,
+      failed,
+      remaining: Math.max(0, pending.length - processed),
+      total_pending_before_batch: pending.length,
+    })
+  } catch {
+    return res.status(500).json({ error: 'image_description_backfill_failed' })
+  }
+}
