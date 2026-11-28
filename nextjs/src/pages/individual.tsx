@@ -50,8 +50,22 @@ export default function IndividualPage() {
     try{
       const imageBase64=await new Promise<string>((resolve,reject)=>{
         const reader=new FileReader()
-        reader.onload=()=>resolve(String(reader.result||''))
         reader.onerror=()=>reject(new Error('Lecture de la photo impossible.'))
+        reader.onload=()=>{
+          const image=new Image()
+          image.onerror=()=>reject(new Error('Photo illisible.'))
+          image.onload=()=>{
+            const scale=Math.min(1,640/Math.max(image.width,image.height))
+            const canvas=document.createElement('canvas')
+            canvas.width=Math.max(1,Math.round(image.width*scale))
+            canvas.height=Math.max(1,Math.round(image.height*scale))
+            const context=canvas.getContext('2d')
+            if(!context){reject(new Error('Préparation de la photo impossible.'));return}
+            context.drawImage(image,0,0,canvas.width,canvas.height)
+            resolve(canvas.toDataURL('image/jpeg',0.72))
+          }
+          image.src=String(reader.result||'')
+        }
         reader.readAsDataURL(verificationFile)
       })
       const {data:{session}}=await supabase.auth.getSession()
