@@ -17,32 +17,43 @@ const MIME_EXTENSIONS: Record<string, string> = {
 }
 
 
-async function describeFlaggedFrames(frames: Buffer[], indices: number[], keys: string[]): Promise<string | null> {
+type VisionDescriptionResult = { description: string | null; error: string | null }
+
+async function describeFlaggedFrames(frames: Buffer[], indices: number[], keys: string[]): Promise<VisionDescriptionResult> {
   const selected = indices.slice(0, 3).map(index => frames[index]).filter(Boolean)
-  if (!selected.length || !keys.length) return null
+  if (!selected.length) return { description: null, error: 'no_image_frame' }
+  if (!keys.length) return { description: null, error: 'openai_key_missing' }
   const imageContent: any[] = [{
     type: 'text',
-    text: "Décris uniquement les éléments objectivement visibles dans cette image, en français. Si un contenu problématique est visible, indique précisément ce qui est visible et pourquoi cela peut relever de la modération. Ne déduis jamais l'identité, l'âge, l'origine, la santé ou les intentions d'une personne. Ne transforme pas une possibilité en certitude. Si l'image est ambiguë ou si le détail est illisible, dis-le. Réponse courte, factuelle, sans jugement."
+    text: "Décris précisément les éléments objectivement visibles dans cette image, en français : personnes sans tenter de les identifier, vêtements, objets, décor, texte lisible et actions observables. Explique les éléments visibles utiles à la compréhension de l’alerte. Ne déduis jamais l'identité, l'âge, l'origine, la santé ou les intentions. Signale les zones floues ou ambiguës. Réponse factuelle, sans jugement."
   }]
   for (const frame of selected) {
     imageContent.push({ type: 'image_url', image_url: { url: 'data:image/png;base64,' + frame.toString('base64'), detail: 'high' } })
   }
+  let lastError = 'empty_response'
   for (const key of keys) {
     try {
       const response = await fetch('https://api.openai.com/v1/chat/completions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
-        body: JSON.stringify({ model: 'gpt-4.1-mini', temperature: 0.1, max_tokens: 180, messages: [{ role: 'user', content: imageContent }] }),
+        body: JSON.stringify({ model: 'gpt-4.1-mini', temperature: 0.1, max_tokens: 240, messages: [{ role: 'user', content: imageContent }] }),
       })
-      if (!response.ok) continue
-      const payload = await response.json()
+      const payload = await response.json().catch(() => null)
+      if (!response.ok) {
+        const code = payload?.error?.code || payload?.error?.type || 'unknown_error'
+        lastError = 'openai_http_' + response.status + ':' + String(code).slice(0, 100)
+        continue
+      }
       const description = payload?.choices?.[0]?.message?.content
-      if (typeof description === 'string' && description.trim()) return description.trim().slice(0, 900)
+      if (typeof description === 'string' && description.trim()) {
+        return { description: description.trim().slice(0, 1400), error: null }
+      }
+      lastError = 'openai_empty_description'
     } catch {
-      // Try the backup key if the primary vision request fails.
+      lastError = 'openai_network_error'
     }
   }
-  return null
+  return { description: null, error: lastError }
 }
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
@@ -280,13 +291,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       .map((item, index) => ({ item, index }))
       .filter(({ item }) => item?.flagged === true || Object.values(item?.categories || {}).some(value => value === true))
       .map(({ index }) => index)
-    const visualDescription = (flagged || blocked)
+    const visionResult = (flagged || blocked)
       ? await describeFlaggedFrames(frames, relevantFrames.length ? relevantFrames : [0], moderationKeys)
-      : null
+      : { description: null, error: null }
+    const visualDescription = visionResult.description
+    const visualDescriptionError = visionResult.error
     const categoryNames = Object.entries(categories).filter(([, value]) => value).map(([name]) => name.replaceAll('/', ' / '))
     const moderationExplanation = visualDescription
       ? 'Description visuelle : ' + visualDescription
-      : 'La modération automatique a détecté un élément à vérifier, mais la description visuelle détaillée est indisponible. Aucune autre précision ne peut être affirmée.'
+      : 'Description visuelle non générée.'
 
     // Keep the original image in the private bucket so an authorized moderator
     // can inspect exactly what the model analyzed. The path is never exposed to members.
@@ -307,7 +320,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       categories,
       category_scores: scores,
       decision: 'automatic',
-      context: { ...uploadContext, visual_description: visualDescription },
+      context: { ...uploadContext, visual_description: visualDescription, visual_description_error: visualDescriptionError },
     })
     if (logError) {
       await adminDb.storage.from('community-private').remove([path])
