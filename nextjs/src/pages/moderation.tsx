@@ -1,4 +1,4 @@
-import {useCallback,useEffect,useState} from 'react'
+import {useCallback,useEffect,useRef,useState} from 'react'
 import Link from 'next/link'
 import {supabase} from '../lib/supabaseClient'
 
@@ -35,6 +35,7 @@ export default function ModerationPage(){
  const [archiveLoading,setArchiveLoading]=useState(false)
  const [archiveStatus,setArchiveStatus]=useState('')
  const [descriptionRemaining,setDescriptionRemaining]=useState<number|null>(null)
+ const autoBackfillStarted=useRef(false)
 
  const request=useCallback(async(method:'GET'|'PATCH'|'POST',body?:any)=>{
   const {data:{session}}=await supabase.auth.getSession()
@@ -71,7 +72,8 @@ export default function ModerationPage(){
    setLogs(data.logs||[])
    setStats(data.stats||{analyzed:0,blocked:0,flagged:0,approved:0})
    setStatus('Centre de contrôle de l’IA prêt.')
-  }catch(e:any){setStatus(e.message||'Impossible de charger les réglages.')}
+   return true
+  }catch(e:any){setStatus(e.message||'Impossible de charger les réglages.');return false}
  },[request])
 
 
@@ -126,7 +128,7 @@ export default function ModerationPage(){
    const anchor=document.createElement('a');anchor.href=url;anchor.download='weshbien-photo-'+photo.id;document.body.appendChild(anchor);anchor.click();anchor.remove();URL.revokeObjectURL(url)
   }catch(e:any){setArchiveStatus('Récupération impossible : '+(e.message||'erreur'))}
  }
- useEffect(()=>{load().then(()=>loadArchive(0))},[load])
+ useEffect(()=>{load().then(async ready=>{if(!ready)return;await loadArchive(0);if(!autoBackfillStarted.current){autoBackfillStarted.current=true;await describeOldImages()}})},[load])
 
  async function save(next:Settings){
   setBusy(true);setStatus('Enregistrement des réglages…')
