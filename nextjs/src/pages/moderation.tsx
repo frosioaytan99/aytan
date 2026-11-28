@@ -5,7 +5,7 @@ import {supabase} from '../lib/supabaseClient'
 type Settings={enabled:boolean;blocked_categories:string[]}
 type AssistantSettings={enabled:boolean;max_tokens:number}
 type Log={id:string;user_id:string|null;user_profile?:{username:string|null;display_name:string|null}|null;content:string;image_url:string|null;allowed:boolean;flagged:boolean;categories:Record<string,boolean>;category_scores:Record<string,number>;decision:string;context?:Record<string,any>;created_at:string;reviewed_at:string|null}
-type ArchivePhoto={id:string;user_id:string|null;user_profile?:{username:string|null;display_name:string|null}|null;content:string;image_url:string|null;allowed:boolean;flagged:boolean;decision:string;created_at:string;categories:Record<string,boolean>}
+type ArchivePhoto={id:string;user_id:string|null;user_profile?:{username:string|null;display_name:string|null}|null;content:string;image_url:string|null;allowed:boolean;flagged:boolean;decision:string;created_at:string;categories:Record<string,boolean>;context?:Record<string,any>}
 const LABELS:Record<string,string>={
  harassment:'Harcèlement', 'harassment/threatening':'Menaces et harcèlement',
  hate:'Haine', 'hate/threatening':'Menaces haineuses', violence:'Violence',
@@ -34,6 +34,7 @@ export default function ModerationPage(){
  const [archiveTotal,setArchiveTotal]=useState(0)
  const [archiveLoading,setArchiveLoading]=useState(false)
  const [archiveStatus,setArchiveStatus]=useState('')
+ const [descriptionRemaining,setDescriptionRemaining]=useState<number|null>(null)
 
  const request=useCallback(async(method:'GET'|'PATCH'|'POST',body?:any)=>{
   const {data:{session}}=await supabase.auth.getSession()
@@ -89,6 +90,31 @@ export default function ModerationPage(){
   }catch(e:any){setArchiveStatus('Archive indisponible : '+(e.message||'erreur'));setArchivePhotos([])}
   setArchiveLoading(false)
  }
+ async function describeOldImages(){
+  setArchiveLoading(true);setArchiveStatus('Analyse de toutes les anciennes alertes IA…')
+  try{
+   const {data:{session}}=await supabase.auth.getSession()
+   if(!session?.access_token)throw new Error('Session expirée. Reconnecte-toi.')
+   let totalProcessed=0;let remaining=1;let failed=0;let unavailable=0
+   while(remaining>0){
+    const response=await fetch('/api/admin/ai-moderation-descriptions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token},body:JSON.stringify({limit:4})})
+    const payload=await response.json().catch(()=>null)
+    if(!response.ok)throw new Error(payload?.error||'Erreur serveur')
+    const processed=Number(payload?.processed)||0
+    remaining=Number(payload?.remaining)||0
+    failed+=Number(payload?.failed)||0
+    unavailable+=Number(payload?.unavailable)||0
+    totalProcessed+=processed
+    setDescriptionRemaining(remaining)
+    setArchiveStatus(totalProcessed+' description(s) enregistrée(s) ; '+remaining+' ancienne(s) alerte(s) restante(s)…')
+    if(processed===0||failed>0)break
+   }
+   setArchiveStatus(totalProcessed+' description(s) enregistrée(s). '+remaining+' restante(s).'+(unavailable?' '+unavailable+' image(s) indisponible(s).':'')+(failed?' '+failed+' analyse(s) à réessayer.':''))
+   await loadArchive(archivePage)
+   await load()
+  }catch(e:any){setArchiveStatus('Analyse impossible : '+(e.message||'erreur'))}
+  setArchiveLoading(false)
+ }
  async function downloadArchivedPhoto(photo:ArchivePhoto){
   try{
    const {data:{session}}=await supabase.auth.getSession()
@@ -137,15 +163,17 @@ export default function ModerationPage(){
  <div className="card profile-form"><h2>Règles de détection</h2><p>Coche les catégories que l’IA doit bloquer automatiquement.</p><div className="moderation-category-list">{CATEGORIES.map(category=><label key={category} className="moderation-category"><input type="checkbox" checked={settings.blocked_categories.includes(category)} disabled={busy} onChange={e=>{const next=e.target.checked?[...settings.blocked_categories,category]:settings.blocked_categories.filter(x=>x!==category);save({...settings,blocked_categories:next})}}/><span>{LABELS[category]}</span></label>)}</div></div>
  <div className="admin-stats-grid">{[['Analysés',stats.analyzed],['Bloqués',stats.blocked],['Signalés par l’IA',stats.flagged],['Approuvés après revue',stats.approved]].map(([label,value])=><div className="card" key={String(label)}><small>{label}</small><h2>{value}</h2></div>)}</div>
  <div className="card profile-form"><h2>Historique des analyses</h2><p>Les 100 dernières analyses effectuées par l’IA.</p><div className="report-actions">{[['all','Tout'],['blocked','Bloqués'],['allowed','Autorisés'],['flagged','Signalés']].map(([key,label])=><button key={key} onClick={()=>setFilter(key)} aria-pressed={filter===key}>{label}</button>)}</div>
- {visible.length===0?<p>Aucune analyse dans cette catégorie.</p>:visible.map(log=><article className="report-row" key={log.id}><b>{log.allowed?'Contenu autorisé':'Contenu bloqué'}{log.flagged?' · Signalé par l’IA':''}</b><small>{new Date(log.created_at).toLocaleString('fr-FR')} · {log.user_profile?.username?'Membre : @'+log.user_profile.username:log.user_profile?.display_name?'Membre : '+log.user_profile.display_name:log.user_id?'Membre sans pseudo':'Utilisateur inconnu'}{log.user_id&&!log.user_profile?' · Profil introuvable':''}</small><p className="moderation-log-content">{log.content}</p>{log.image_url?<div style={{margin:'12px 0'}}><a href={log.image_url} target="_blank" rel="noreferrer"><img src={log.image_url} alt="Image vérifiée par l’IA" loading="lazy" style={{display:'block',width:'auto',maxWidth:'min(100%,420px)',maxHeight:360,objectFit:'contain',borderRadius:14,border:'1px solid #e5e7ef'}}/></a><small>Image privée — visible uniquement par les modérateurs connectés.</small></div>:null}<small>Catégories : {Object.entries(log.categories||{}).filter(([,v])=>v).map(([k])=>LABELS[k]||k).join(', ')||'Aucune'}</small><small>Décision : {log.decision==='automatic'?'Automatique':log.decision==='approved'?'Approuvée par un modérateur':'Rejetée par un modérateur'}</small>{log.decision==='automatic'&&<div className="report-actions"><button disabled={busy} onClick={()=>review(log,'approved')}>{log.context?.purpose==='private_message'?'Autoriser et remettre dans la discussion':'Marquer comme approuvé'}</button><button disabled={busy} onClick={()=>review(log,'rejected')}>Confirmer le blocage</button></div>}</article>)}
+ {visible.length===0?<p>Aucune analyse dans cette catégorie.</p>:visible.map(log=><article className="report-row" key={log.id}><b>{log.allowed?'Contenu autorisé':'Contenu bloqué'}{log.flagged?' · Signalé par l’IA':''}</b><small>{new Date(log.created_at).toLocaleString('fr-FR')} · {log.user_profile?.username?'Membre : @'+log.user_profile.username:log.user_profile?.display_name?'Membre : '+log.user_profile.display_name:log.user_id?'Membre sans pseudo':'Utilisateur inconnu'}{log.user_id&&!log.user_profile?' · Profil introuvable':''}</small><p className="moderation-log-content">{log.content}</p>{log.context?.visual_description?<p><b>Description visuelle de l’IA :</b> {log.context.visual_description}</p>:null}{log.image_url?<div style={{margin:'12px 0'}}><a href={log.image_url} target="_blank" rel="noreferrer"><img src={log.image_url} alt="Image vérifiée par l’IA" loading="lazy" style={{display:'block',width:'auto',maxWidth:'min(100%,420px)',maxHeight:360,objectFit:'contain',borderRadius:14,border:'1px solid #e5e7ef'}}/></a><small>Image privée — visible uniquement par les modérateurs connectés.</small></div>:null}<small>Catégories : {Object.entries(log.categories||{}).filter(([,v])=>v).map(([k])=>LABELS[k]||k).join(', ')||'Aucune'}</small><small>Décision : {log.decision==='automatic'?'Automatique':log.decision==='approved'?'Approuvée par un modérateur':'Rejetée par un modérateur'}</small>{log.decision==='automatic'&&<div className="report-actions"><button disabled={busy} onClick={()=>review(log,'approved')}>{log.context?.purpose==='private_message'?'Autoriser et remettre dans la discussion':'Marquer comme approuvé'}</button><button disabled={busy} onClick={()=>review(log,'rejected')}>Confirmer le blocage</button></div>}</article>)}
  </div>
  <div className="card profile-form">
   <h2>Archive des photos de Weshbien IA</h2>
   <p>Toutes les photos et images analysées sont conservées ici, qu’elles aient été acceptées, bloquées ou approuvées ensuite par un modérateur. Cette archive est indépendante des décisions de modération.</p>
   <small>{archiveStatus}</small>
+  <div className="report-actions"><button disabled={archiveLoading} onClick={describeOldImages}>Décrire les anciennes alertes IA (lot de 4)</button>{descriptionRemaining!==null?<small>{descriptionRemaining} restante(s)</small>:null}</div>
   {archiveLoading?<p>Chargement des photos…</p>:archivePhotos.length===0?<p>Aucune photo archivée sur cette page.</p>:archivePhotos.map(photo=><article className="report-row" key={photo.id}>
    <b>{photo.allowed?'Acceptée':'Bloquée'}{photo.flagged?' · Signalée par l’IA':''}</b>
    <small>{new Date(photo.created_at).toLocaleString('fr-FR')} · {photo.user_profile?.username?'Membre : @'+photo.user_profile.username:photo.user_profile?.display_name?'Membre : '+photo.user_profile.display_name:photo.user_id?'Membre sans pseudo':'Utilisateur inconnu'}{photo.user_id&&!photo.user_profile?' · Profil introuvable':''}</small>
+   {photo.flagged?<p><b>Description visuelle de l’IA :</b> {photo.context?.visual_description||'Description en attente de traitement.'}</p>:null}
    {photo.image_url?<div style={{margin:'12px 0'}}><a href={photo.image_url} target="_blank" rel="noreferrer"><img src={photo.image_url} alt="Photo archivée" loading="lazy" style={{display:'block',width:'auto',maxWidth:'min(100%,420px)',maxHeight:360,objectFit:'contain',borderRadius:14,border:'1px solid #e5e7ef'}}/></a></div>:<p>Aperçu temporairement indisponible.</p>}
    <small>{photo.decision==='approved'?'Approuvée par un modérateur':photo.decision==='rejected'?'Rejetée par un modérateur':photo.decision==='trusted_bypass'?'Autorisation spéciale':photo.decision==='automatic'?'Décision automatique':photo.decision}</small>
    <div className="report-actions"><button disabled={!photo.image_url} onClick={()=>downloadArchivedPhoto(photo)}>⬇ Récupérer la photo</button></div>
