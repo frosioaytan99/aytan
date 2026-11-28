@@ -1,6 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { createClient } from '@supabase/supabase-js'
-import { consumeApiRateLimit } from '@/lib/rateLimit'
+import { consumeApiRateLimit } from '../../lib/rateLimit'
 
 export const config = { api: { bodyParser: { sizeLimit: '12kb' } } }
 
@@ -34,7 +34,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (userError || !userData.user) return res.status(401).json({ error: 'invalid_session' })
 
     const db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } })
-    const rateAllowed = await consumeApiRateLimit(adminDb, 'forum-moderation:' + userData.user.id, 12, 60)
+    const rateAllowed = await consumeApiRateLimit(db, 'forum-moderation:' + userData.user.id, 12, 60)
     if (rateAllowed === null) return res.status(503).json({ error: 'rate_limit_check_unavailable' })
     if (!rateAllowed) return res.status(429).json({ error: 'rate_limit_exceeded', retry_after_seconds: 60 })
     const { data: settings, error: settingsError } = await db.from('ai_moderation_settings')
