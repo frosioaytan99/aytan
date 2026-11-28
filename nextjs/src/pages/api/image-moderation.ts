@@ -103,7 +103,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         adminDb.from('photo_transfer_access').select('status').eq('user_id', userId).maybeSingle(),
       ])
       if (profileError || roleError || transferError) return res.status(503).json({ error: 'perchance_transfer_access_check_failed' })
-      if (role?.role !== 'admin' || Number(profile?.age) < 18 || transfer?.status !== 'approved') {
+      if (role?.role !== 'admin' || !profile || !Number.isFinite(Number(profile.age)) || Number(profile.age) < 18 || transfer?.status !== 'approved') {
         return res.status(403).json({ error: 'perchance_transfer_access_denied' })
       }
     } else {
