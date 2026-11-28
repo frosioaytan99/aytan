@@ -52,7 +52,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (!['admin', 'moderator'].includes(role?.role || '')) return res.status(403).json({ error: 'moderator_access_required' })
 
     const { data: rows, error } = await db.from('ai_moderation_logs')
-      .select('id,image_path,context')
+      .select('id,image_path,context,categories')
       .eq('flagged', true)
       .not('image_path', 'is', null)
       .order('created_at', { ascending: true })
@@ -60,7 +60,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (error) return res.status(503).json({ error: 'moderation_history_read_failed' })
     const pending = (rows || []).filter(row => {
       const context = row.context && typeof row.context === 'object' ? row.context : {}
-      return !context.visual_description
+      return !context.visual_description && row.categories?.trusted_bypass !== true
     })
     const rawLimit = Number(req.body?.limit || 4)
     const limit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(5, Math.floor(rawLimit))) : 4
