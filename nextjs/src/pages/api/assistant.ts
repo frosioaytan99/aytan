@@ -1,6 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { createClient } from '@supabase/supabase-js'
-import { consumeApiRateLimit } from '@/lib/rateLimit'
+import { consumeApiRateLimit } from '../../lib/rateLimit'
 
 export const config = { api: { bodyParser: { sizeLimit: '20kb' } } }
 
