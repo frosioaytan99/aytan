@@ -37,6 +37,11 @@ export default function ModerationPage(){
  const [shareUsernames,setShareUsernames]=useState<Record<string,string>>({})
  const [shareBusyId,setShareBusyId]=useState('')
  const [descriptionRemaining,setDescriptionRemaining]=useState<number|null>(null)
+ const [perchanceQueue,setPerchanceQueue]=useState<any[]>([])
+ const [perchanceInviteUsername,setPerchanceInviteUsername]=useState('')
+ const [perchanceInviteBusy,setPerchanceInviteBusy]=useState(false)
+ const [perchanceAttestations,setPerchanceAttestations]=useState<Record<string,boolean>>({})
+ const [perchanceStatus,setPerchanceStatus]=useState('')
  const autoBackfillStarted=useRef(false)
 
  const request=useCallback(async(method:'GET'|'PATCH'|'POST',body?:any)=>{
@@ -79,6 +84,50 @@ export default function ModerationPage(){
  },[request])
 
 
+ async function loadPerchanceQueue(){
+  try{
+   const {data:{session}}=await supabase.auth.getSession()
+   if(!session?.access_token)return
+   const response=await fetch('/api/perchance-verification?scope=moderation',{headers:{Authorization:'Bearer '+session.access_token},cache:'no-store'})
+   const payload=await response.json().catch(()=>null)
+   if(response.status===403)return
+   if(!response.ok)throw new Error(payload?.error||'Erreur serveur')
+   setPerchanceQueue(Array.isArray(payload?.queue)?payload.queue:[])
+   setPerchanceStatus('')
+  }catch(e:any){setPerchanceStatus('Vérifications Perchance indisponibles : '+(e.message||'erreur'))}
+ }
+ async function invitePerchanceMember(){
+  const username=perchanceInviteUsername.trim().replace(/^@/,'')
+  if(!username)return
+  setPerchanceInviteBusy(true);setPerchanceStatus('Envoi de l’invitation…')
+  try{
+   const {data:{session}}=await supabase.auth.getSession()
+   if(!session?.access_token)throw new Error('Session expirée. Reconnecte-toi.')
+   const response=await fetch('/api/perchance-verification',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token},body:JSON.stringify({action:'invite',username})})
+   const payload=await response.json().catch(()=>null)
+   if(!response.ok)throw new Error(payload?.error||'Invitation impossible')
+   setPerchanceInviteUsername('')
+   setPerchanceStatus('Invitation envoyée à @'+(payload.username||username)+'. La personne devra accepter et envoyer sa photo.')
+   await loadPerchanceQueue()
+  }catch(e:any){setPerchanceStatus('Invitation impossible : '+(e.message||'erreur'))}
+  finally{setPerchanceInviteBusy(false)}
+ }
+ async function decidePerchanceRequest(requestId:string,decision:'approved'|'rejected'){
+  if(decision==='approved'&&!perchanceAttestations[requestId]){setPerchanceStatus('Coche la confirmation de connaissance personnelle avant d’approuver.');return}
+  if(!window.confirm(decision==='approved'?'Confirmer : tu connais personnellement cette personne et peux confirmer sa majorité à partir d’informations fiables, indépendantes de la photo ?':'Confirmer le refus de cette demande ?'))return
+  setPerchanceStatus('Enregistrement de la décision…')
+  try{
+   const {data:{session}}=await supabase.auth.getSession()
+   if(!session?.access_token)throw new Error('Session expirée. Reconnecte-toi.')
+   const response=await fetch('/api/perchance-verification',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token},body:JSON.stringify({action:'decision',request_id:requestId,decision,attestation_confirmed:decision==='approved'&&perchanceAttestations[requestId]===true})})
+   const payload=await response.json().catch(()=>null)
+   if(!response.ok)throw new Error(payload?.error||'Décision impossible')
+   setPerchanceAttestations(v=>({...v,[requestId]:false}))
+   setPerchanceStatus(decision==='approved'?'Demande approuvée. La photo a été supprimée.':'Demande refusée. La photo a été supprimée.')
+   await loadPerchanceQueue()
+  }catch(e:any){setPerchanceStatus('Décision impossible : '+(e.message||'erreur'))}
+ }
+ useEffect(()=>{if(allowed)void loadPerchanceQueue()},[allowed])
  async function loadArchive(page:number){
   setArchiveLoading(true);setArchiveStatus('Chargement de l’archive…')
   try{
@@ -185,6 +234,30 @@ export default function ModerationPage(){
  <div className="admin-stats-grid">{[['Analysés',stats.analyzed],['Bloqués',stats.blocked],['Signalés par l’IA',stats.flagged],['Approuvés après revue',stats.approved]].map(([label,value])=><div className="card" key={String(label)}><small>{label}</small><h2>{value}</h2></div>)}</div>
  <div className="card profile-form"><h2>Historique des analyses</h2><p>Les 100 dernières analyses effectuées par l’IA.</p><div className="report-actions">{[['all','Tout'],['blocked','Bloqués'],['allowed','Autorisés'],['flagged','Signalés']].map(([key,label])=><button key={key} onClick={()=>setFilter(key)} aria-pressed={filter===key}>{label}</button>)}</div>
  {visible.length===0?<p>Aucune analyse dans cette catégorie.</p>:visible.map(log=><article className="report-row" key={log.id}><b>{log.allowed?'Contenu autorisé':'Contenu bloqué'}{log.flagged?' · Signalé par l’IA':''}</b><small>{new Date(log.created_at).toLocaleString('fr-FR')} · {log.user_profile?.username?'Membre : @'+log.user_profile.username:log.user_profile?.display_name?'Membre : '+log.user_profile.display_name:log.user_id?'Membre sans pseudo':'Utilisateur inconnu'}{log.user_id&&!log.user_profile?' · Profil introuvable':''}</small><p className="moderation-log-content">{log.content}</p>{log.context?.visual_description?<p><b>Description visuelle de l’IA :</b> {log.context.visual_description}</p>:log.context?.visual_description_error?<p><b>Description non générée :</b> <code>{log.context.visual_description_error}</code>. Tu peux relancer l’analyse depuis l’archive.</p>:log.flagged&&log.image_url?<p><b>Description visuelle :</b> En attente d’analyse.</p>:null}{log.image_url?<div style={{margin:'12px 0'}}><a href={log.image_url} target="_blank" rel="noreferrer"><img src={log.image_url} alt="Image vérifiée par l’IA" loading="lazy" style={{display:'block',width:'auto',maxWidth:'min(100%,420px)',maxHeight:360,objectFit:'contain',borderRadius:14,border:'1px solid #e5e7ef'}}/></a><small>Image privée — visible uniquement par les modérateurs connectés.</small></div>:null}<small>Catégories : {Object.entries(log.categories||{}).filter(([,v])=>v).map(([k])=>LABELS[k]||k).join(', ')||'Aucune'}</small><small>Décision : {log.decision==='automatic'?'Automatique':log.decision==='approved'?'Approuvée par un modérateur':'Rejetée par un modérateur'}</small>{log.decision==='automatic'&&<div className="report-actions"><button disabled={busy} onClick={()=>review(log,'approved')}>{log.context?.purpose==='private_message'?'Autoriser et remettre dans la discussion':'Marquer comme approuvé'}</button><button disabled={busy} onClick={()=>review(log,'rejected')}>Confirmer le blocage</button></div>}</article>)}
+ </div>
+ <div className="card profile-form">
+  <h2>Vérifications Perchance — 18+</h2>
+  <p>Les invitations et demandes sont traitées uniquement par les administrateurs et modérateurs. La photo sert à reconnaître le membre, jamais à estimer son âge. Une approbation exige que le modérateur connaisse personnellement la personne et puisse confirmer sa majorité à partir d’informations fiables indépendantes de son apparence.</p>
+  <div style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) auto',gap:8,alignItems:'end'}}>
+   <label style={{display:'grid',gap:5,fontSize:13}}>Inviter un membre par pseudo
+    <input value={perchanceInviteUsername} onChange={e=>setPerchanceInviteUsername(e.target.value)} placeholder="@pseudo" maxLength={40} disabled={perchanceInviteBusy} style={{padding:10,borderRadius:9,minWidth:0}}/>
+   </label>
+   <button disabled={perchanceInviteBusy||!perchanceInviteUsername.trim()} onClick={invitePerchanceMember}>{perchanceInviteBusy?'Envoi…':'Envoyer invitation'}</button>
+  </div>
+  {perchanceStatus&&<p role="status">{perchanceStatus}</p>}
+  {perchanceQueue.length===0?<p>Aucune invitation ou demande en attente.</p>:perchanceQueue.map(item=><article className="report-row" key={item.id}>
+   <b>{item.status==='invited'?'Invitation envoyée — en attente du consentement': 'Demande de vérification à examiner'}</b>
+   <small>{item.user_profile?.username?'@'+item.user_profile.username:'Membre'} · {new Date(item.created_at).toLocaleString('fr-FR')}</small>
+   {item.status==='pending_review'?<>
+    {item.photo_url?<img src={item.photo_url} alt="Photo envoyée avec consentement pour reconnaître le membre" loading="lazy" style={{display:'block',width:'auto',maxWidth:'min(100%,360px)',maxHeight:320,objectFit:'contain',borderRadius:12,margin:'12px 0'}}/>:<p>Photo privée momentanément indisponible. Recharge la file pour obtenir un nouveau lien.</p>}
+    <p style={{fontSize:13}}>Examine uniquement si tu connais réellement ce membre. Ne déduis pas son âge à partir de son visage ou de son apparence.</p>
+    <label style={{display:'flex',gap:9,alignItems:'flex-start',fontSize:13,lineHeight:1.5,margin:'12px 0'}}>
+     <input type="checkbox" checked={perchanceAttestations[item.id]===true} onChange={e=>setPerchanceAttestations(v=>({...v,[item.id]:e.target.checked}))} style={{marginTop:3}}/>
+     <span>Je connais personnellement cette personne et je peux confirmer qu’elle a au moins 18 ans à partir d’informations fiables, indépendantes de cette photo.</span>
+    </label>
+    <div className="report-actions"><button disabled={!perchanceAttestations[item.id]} onClick={()=>decidePerchanceRequest(item.id,'approved')}>✓ Approuver et autoriser Perchance</button><button onClick={()=>decidePerchanceRequest(item.id,'rejected')}>Refuser</button></div>
+   </>:<p>Le membre doit accepter l’invitation et envoyer sa photo avant que tu puisses prendre une décision.</p>}
+  </article>)}
  </div>
  <div className="card profile-form">
   <h2>Archive des photos de Weshbien IA</h2>
