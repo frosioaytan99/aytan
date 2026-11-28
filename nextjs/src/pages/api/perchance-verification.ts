@@ -78,8 +78,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (action === 'invite') {
       if (!isStaff) return res.status(403).json({ error: 'moderator_access_required' })
       const username = typeof req.body?.username === 'string' ? req.body.username.trim().replace(/^@/, '').toLowerCase() : ''
-      if (!username || username.length > 40) return res.status(400).json({ error: 'invalid_username' })
-      const { data: target, error: targetError } = await db.from('profiles').select('id,username').ilike('username', username).maybeSingle()
+      if (!/^[a-z0-9_.-]{2,40}$/.test(username)) return res.status(400).json({ error: 'invalid_username' })
+      const { data: target, error: targetError } = await db.from('profiles').select('id,username').eq('username', username).maybeSingle()
       if (targetError) return res.status(503).json({ error: 'member_lookup_failed' })
       if (!target) return res.status(404).json({ error: 'member_not_found' })
       if (target.id === userId) return res.status(400).json({ error: 'cannot_invite_self' })
