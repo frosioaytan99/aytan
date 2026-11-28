@@ -1,13 +1,11 @@
-type RateLimitRpcClient = {
-  rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: boolean | null; error: unknown }>
-}
+import type { SupabaseClient } from '@supabase/supabase-js'
 
 /**
  * Returns true when the request is allowed, false when limited, and null
  * when the database check failed. Callers must fail closed on null.
  */
 export async function consumeApiRateLimit(
-  client: RateLimitRpcClient,
+  client: SupabaseClient,
   bucket: string,
   limit: number,
   windowSeconds: number,
