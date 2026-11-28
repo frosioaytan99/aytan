@@ -61,15 +61,18 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         return res.status(200).json({ queue })
       }
 
+      const { data: profile, error: profileError } = await db.from('profiles').select('age').eq('id', userId).maybeSingle()
+      if (profileError) return res.status(503).json({ error: 'age_check_failed' })
+      const ageEligible = Number.isFinite(Number(profile?.age)) && Number(profile?.age) >= 18
       const [{ data: approved, error: approvedError }, { data: latest, error: latestError }] = await Promise.all([
         db.from('perchance_age_verifications').select('id,reviewed_at').eq('user_id', userId).eq('status', 'approved').order('reviewed_at', { ascending: false }).limit(1).maybeSingle(),
         db.from('perchance_age_verifications').select('id,status,created_at,consented_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(1).maybeSingle()
       ])
       if (approvedError || latestError) return res.status(503).json({ error: 'verification_status_failed' })
-      const isAdmin = role?.role === 'admin'
       return res.status(200).json({
-        verified: isAdmin || !!approved,
-        admin_bypass: isAdmin,
+        age_eligible: ageEligible,
+        verified: ageEligible && !!approved,
+        admin_bypass: false,
         verified_at: approved?.reviewed_at || null,
         request: latest || null
       })
@@ -81,9 +84,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       if (!isStaff) return res.status(403).json({ error: 'moderator_access_required' })
       const username = typeof req.body?.username === 'string' ? req.body.username.trim().replace(/^@/, '').toLowerCase() : ''
       if (!/^[a-z0-9_.-]{2,40}$/.test(username)) return res.status(400).json({ error: 'invalid_username' })
-      const { data: target, error: targetError } = await db.from('profiles').select('id,username').eq('username', username).maybeSingle()
+      const { data: target, error: targetError } = await db.from('profiles').select('id,username,age').eq('username', username).maybeSingle()
       if (targetError) return res.status(503).json({ error: 'member_lookup_failed' })
       if (!target) return res.status(404).json({ error: 'member_not_found' })
+      if (!Number.isFinite(Number(target.age)) || Number(target.age) < 18) return res.status(403).json({ error: 'member_must_be_18_or_older' })
       if (target.id === userId) return res.status(400).json({ error: 'cannot_invite_self' })
       const { data: approved, error: approvedError } = await db.from('perchance_age_verifications')
         .select('id').eq('user_id', target.id).eq('status', 'approved').limit(1).maybeSingle()
@@ -101,6 +105,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     if (action === 'submit_photo') {
+      const { data: submitterProfile, error: submitterAgeError } = await db.from('profiles').select('age').eq('id', userId).maybeSingle()
+      if (submitterAgeError) return res.status(503).json({ error: 'age_check_failed' })
+      if (!Number.isFinite(Number(submitterProfile?.age)) || Number(submitterProfile?.age) < 18) return res.status(403).json({ error: 'perchance_requires_age_18' })
       if (req.body?.consent !== true) return res.status(400).json({ error: 'explicit_consent_required' })
       const raw = typeof req.body?.image_base64 === 'string' ? req.body.image_base64 : ''
       const base64 = raw.replace(/^data:image\/[a-zA-Z0-9.+-]+;base64,/, '')
