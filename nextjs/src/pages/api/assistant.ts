@@ -1,5 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { createClient } from '@supabase/supabase-js'
+import { consumeApiRateLimit } from '@/lib/rateLimit'
 
 export const config = { api: { bodyParser: { sizeLimit: '20kb' } } }
 
@@ -44,6 +45,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     const adminDb = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } })
+    const rateAllowed = await consumeApiRateLimit(adminDb, 'assistant:' + data.user.id, 20, 60)
+    if (rateAllowed === null) return res.status(503).json({ error: 'rate_limit_check_unavailable' })
+    if (!rateAllowed) return res.status(429).json({ error: 'rate_limit_exceeded', retry_after_seconds: 60 })
     const { data: settings, error: settingsError } = await adminDb
       .from('ai_assistant_settings')
       .select('enabled,model,max_tokens')
