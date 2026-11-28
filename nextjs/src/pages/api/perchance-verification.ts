@@ -69,11 +69,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         db.from('perchance_age_verifications').select('id,status,created_at,consented_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(1).maybeSingle()
       ])
       if (approvedError || latestError) return res.status(503).json({ error: 'verification_status_failed' })
-      const isAdmin = role?.role === 'admin'
       return res.status(200).json({
         age_eligible: ageEligible,
-        verified: ageEligible && (isAdmin || !!approved),
-        admin_bypass: ageEligible && isAdmin,
+        verified: ageEligible && !!approved,
+        admin_bypass: false,
         verified_at: approved?.reviewed_at || null,
         request: latest || null
       })
