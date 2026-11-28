@@ -11,6 +11,7 @@ create index if not exists api_rate_limit_events_bucket_created_at_idx
 
 alter table public.api_rate_limit_events enable row level security;
 revoke all on table public.api_rate_limit_events from public, anon, authenticated;
+grant select, insert, delete on table public.api_rate_limit_events to service_role;
 
 create or replace function public.consume_api_rate_limit(
   p_bucket text,
@@ -19,7 +20,7 @@ create or replace function public.consume_api_rate_limit(
 )
 returns boolean
 language plpgsql
-security definer
+security invoker
 set search_path = public, pg_temp
 as $$
 declare
