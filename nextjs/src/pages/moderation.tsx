@@ -34,6 +34,8 @@ export default function ModerationPage(){
  const [archiveTotal,setArchiveTotal]=useState(0)
  const [archiveLoading,setArchiveLoading]=useState(false)
  const [archiveStatus,setArchiveStatus]=useState('')
+ const [shareUsernames,setShareUsernames]=useState<Record<string,string>>({})
+ const [shareBusyId,setShareBusyId]=useState('')
  const [descriptionRemaining,setDescriptionRemaining]=useState<number|null>(null)
  const autoBackfillStarted=useRef(false)
 
@@ -117,6 +119,23 @@ export default function ModerationPage(){
   }catch(e:any){setArchiveStatus('Analyse impossible : '+(e.message||'erreur'))}
   setArchiveLoading(false)
  }
+ async function shareArchivedPhoto(photo:ArchivePhoto){
+  const username=(shareUsernames[photo.id]||'').trim().replace(/^@/,'')
+  if(!username){setArchiveStatus('Indique le pseudo du destinataire.');return}
+  if(!photo.allowed||photo.decision==='rejected'){setArchiveStatus('Cette photo doit d’abord être autorisée dans le centre de modération.');return}
+  if(!window.confirm('Confirmer le partage de cette photo dans la conversation de @'+username+' ? Le message sera envoyé en ton nom de modérateur et la décision sera enregistrée.'))return
+  setShareBusyId(photo.id);setArchiveStatus('Envoi de la photo après validation modérateur…')
+  try{
+   const {data:{session}}=await supabase.auth.getSession()
+   if(!session?.access_token)throw new Error('Session expirée. Reconnecte-toi.')
+   const response=await fetch('/api/admin/ai-photo-archive-share',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token},body:JSON.stringify({log_id:photo.id,recipient_username:username})})
+   const payload=await response.json().catch(()=>null)
+   if(!response.ok)throw new Error(payload?.message||payload?.error||'Partage impossible')
+   setArchiveStatus('Photo envoyée à @'+(payload.recipient_username||username)+'. Décision du modérateur enregistrée.')
+   setShareUsernames(v=>({...v,[photo.id]:''}))
+  }catch(e:any){setArchiveStatus('Partage refusé : '+(e.message||'erreur'))}
+  finally{setShareBusyId('')}
+ }
  async function downloadArchivedPhoto(photo:ArchivePhoto){
   try{
    const {data:{session}}=await supabase.auth.getSession()
@@ -179,6 +198,13 @@ export default function ModerationPage(){
    {photo.image_url?<div style={{margin:'12px 0'}}><a href={photo.image_url} target="_blank" rel="noreferrer"><img src={photo.image_url} alt="Photo archivée" loading="lazy" style={{display:'block',width:'auto',maxWidth:'min(100%,420px)',maxHeight:360,objectFit:'contain',borderRadius:14,border:'1px solid #e5e7ef'}}/></a></div>:<p>Aperçu temporairement indisponible.</p>}
    <small>{photo.decision==='approved'?'Approuvée par un modérateur':photo.decision==='rejected'?'Rejetée par un modérateur':photo.decision==='trusted_bypass'?'Autorisation spéciale':photo.decision==='automatic'?'Décision automatique':photo.decision}</small>
    <div className="report-actions"><button disabled={!photo.image_url} onClick={()=>downloadArchivedPhoto(photo)}>⬇ Récupérer la photo</button></div>
+   <div style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) auto',gap:8,alignItems:'end',marginTop:10}}>
+    <label style={{display:'grid',gap:5,fontSize:13}}>Pseudo du destinataire
+     <input value={shareUsernames[photo.id]||''} onChange={e=>setShareUsernames(v=>({...v,[photo.id]:e.target.value}))} placeholder="@pseudo" maxLength={40} disabled={shareBusyId===photo.id||!photo.allowed||photo.decision==='rejected'} style={{padding:10,borderRadius:9,minWidth:0}}/>
+    </label>
+    <button disabled={shareBusyId===photo.id||!photo.allowed||photo.decision==='rejected'||!(shareUsernames[photo.id]||'').trim()} onClick={()=>shareArchivedPhoto(photo)}>{shareBusyId===photo.id?'Envoi…':'✓ Valider et envoyer'}</button>
+   </div>
+   <small>Le partage est réservé aux modérateurs. La photo doit déjà être autorisée. Elle sera envoyée en ton nom, et le destinataire doit être ton ami sur Weshbien2.</small>
   </article>)}
   <div className="report-actions">
    <button disabled={archiveLoading||archivePage===0} onClick={()=>loadArchive(archivePage-1)}>← Précédent</button>
