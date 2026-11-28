@@ -2,6 +2,7 @@ import type { NextApiRequest, NextApiResponse } from 'next'
 import { createClient } from '@supabase/supabase-js'
 import { consumeApiRateLimit } from '../../lib/rateLimit'
 import sharp from 'sharp'
+import { createHash, timingSafeEqual } from 'crypto'
 
 export const config = {
   api: { bodyParser: { sizeLimit: '12mb' } },
@@ -76,6 +77,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const auth = req.headers.authorization || ''
   const token = typeof auth === 'string' && auth.startsWith('Bearer ') ? auth.slice(7).trim() : ''
   if (!token) return res.status(401).json({ error: 'authentication_required' })
+  const configuredTransferToken = process.env.PERCHANCE_TRANSFER_TOKEN || ''
+  const isPerchanceToken = Boolean(configuredTransferToken) &&
+    timingSafeEqual(createHash('sha256').update(token).digest(), createHash('sha256').update(configuredTransferToken).digest())
 
   const dataUrl = typeof req.body?.image === 'string' ? req.body.image : ''
   const match = dataUrl.match(/^data:(image\/(?:jpeg|png|webp|gif));base64,([A-Za-z0-9+/=]+)$/)
@@ -88,28 +92,44 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   try {
-    const authClient = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } })
-    const { data: authData, error: authError } = await authClient.auth.getUser(token)
-    if (authError || !authData.user) return res.status(401).json({ error: 'invalid_session' })
-    if (authData.user.is_anonymous) return res.status(403).json({ error: 'guest_uploads_not_allowed' })
-
     const adminDb = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } })
-    const rateAllowed = await consumeApiRateLimit(adminDb, 'image-moderation:' + authData.user.id, 6, 60)
+    let userId = ''
+    if (isPerchanceToken) {
+      userId = process.env.PERCHANCE_TRANSFER_USER_ID || ''
+      if (!UUID_RE.test(userId)) return res.status(503).json({ error: 'perchance_transfer_not_configured' })
+      const [{ data: profile, error: profileError }, { data: role, error: roleError }, { data: transfer, error: transferError }] = await Promise.all([
+        adminDb.from('profiles').select('age').eq('id', userId).maybeSingle(),
+        adminDb.from('user_roles').select('role').eq('user_id', userId).maybeSingle(),
+        adminDb.from('photo_transfer_access').select('status').eq('user_id', userId).maybeSingle(),
+      ])
+      if (profileError || roleError || transferError) return res.status(503).json({ error: 'perchance_transfer_access_check_failed' })
+      if (role?.role !== 'admin' || !profile || !Number.isFinite(Number(profile.age)) || Number(profile.age) < 18 || transfer?.status !== 'approved') {
+        return res.status(403).json({ error: 'perchance_transfer_access_denied' })
+      }
+    } else {
+      const authClient = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } })
+      const { data: authData, error: authError } = await authClient.auth.getUser(token)
+      if (authError || !authData.user) return res.status(401).json({ error: 'invalid_session' })
+      if (authData.user.is_anonymous) return res.status(403).json({ error: 'guest_uploads_not_allowed' })
+      userId = userId
+    }
+
+    const rateAllowed = await consumeApiRateLimit(adminDb, 'image-moderation:' + userId, 6, 60)
     if (rateAllowed === null) return res.status(503).json({ error: 'rate_limit_check_unavailable' })
     if (!rateAllowed) return res.status(429).json({ error: 'rate_limit_exceeded', retry_after_seconds: 60 })
     const purpose = req.body?.purpose === 'private_message' ? 'private_message' : null
     const recipientId = typeof req.body?.recipient_id === 'string' ? req.body.recipient_id.trim() : ''
     let uploadContext: Record<string, any> = {}
     if (purpose === 'private_message') {
-      if (!UUID_RE.test(recipientId) || recipientId === authData.user.id) return res.status(400).json({ error: 'invalid_message_recipient' })
+      if (!UUID_RE.test(recipientId) || recipientId === userId) return res.status(400).json({ error: 'invalid_message_recipient' })
       const { data: friendship, error: friendshipError } = await adminDb.from('friend_requests')
         .select('id').eq('status', 'accepted')
-        .or(`and(sender_id.eq.${authData.user.id},recipient_id.eq.${recipientId}),and(sender_id.eq.${recipientId},recipient_id.eq.${authData.user.id})`)
+        .or(`and(sender_id.eq.${userId},recipient_id.eq.${recipientId}),and(sender_id.eq.${recipientId},recipient_id.eq.${userId})`)
         .maybeSingle()
       if (friendshipError) return res.status(503).json({ error: 'friendship_check_failed' })
       if (!friendship) return res.status(403).json({ error: 'messages_require_friendship' })
       const { data: block, error: blockError } = await adminDb.from('blocks').select('blocker_id')
-        .or(`and(blocker_id.eq.${authData.user.id},blocked_id.eq.${recipientId}),and(blocker_id.eq.${recipientId},blocked_id.eq.${authData.user.id})`)
+        .or(`and(blocker_id.eq.${userId},blocked_id.eq.${recipientId}),and(blocker_id.eq.${recipientId},blocked_id.eq.${userId})`)
         .maybeSingle()
       if (blockError) return res.status(503).json({ error: 'block_check_failed' })
       if (block) return res.status(403).json({ error: 'messaging_blocked' })
@@ -122,17 +142,17 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     // Administrators bypass automatic image analysis. Explicitly trusted accounts
     // retain the same bypass. Every bypassed image is still stored privately for review.
     const { data: role, error: roleError } = await adminDb
-      .from('user_roles').select('role').eq('user_id', authData.user.id).maybeSingle()
+      .from('user_roles').select('role').eq('user_id', userId).maybeSingle()
     if (roleError) return res.status(503).json({ error: 'role_check_failed' })
-    const isAdmin = role?.role === 'admin'
-    const { data: bypassGrant } = await adminDb.from('photo_moderation_bypass_users').select('user_id').eq('user_id', authData.user.id).maybeSingle()
+    const isAdmin = role?.role === 'admin' && !isPerchanceToken
+    const { data: bypassGrant } = isPerchanceToken ? { data: null } : await adminDb.from('photo_moderation_bypass_users').select('user_id').eq('user_id', userId).maybeSingle()
     if (isAdmin || bypassGrant) {
       const ext = MIME_EXTENSIONS[mime]
-      const path = `${authData.user.id}/image-${Date.now()}-${Math.random().toString(36).slice(2, 9)}.${ext}`
+      const path = `${userId}/image-${Date.now()}-${Math.random().toString(36).slice(2, 9)}.${ext}`
       const { error: uploadError } = await adminDb.storage.from('community-private').upload(path, bytes, { contentType: mime, upsert: false })
       if (uploadError) return res.status(500).json({ error: 'image_evidence_storage_failed' })
       const { error: logError } = await adminDb.from('ai_moderation_logs').insert({
-        user_id: authData.user.id,
+        user_id: userId,
         content: isAdmin ? '[Photo envoyée par un administrateur sans vérification IA]' : '[Photo envoyée avec autorisation de contournement IA]',
         image_path: path,
         allowed: true,
@@ -149,15 +169,20 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(200).json({ image_url: 'private-media:' + path, bypassed: true })
     }
 
+    // Perchance transfers must never bypass image moderation, even during a site-wide pause.
+    if (isPerchanceToken && !settings.enabled) {
+      return res.status(503).json({ error: 'perchance_moderation_temporarily_unavailable' })
+    }
+
     // While AI moderation is paused, accept photos and GIFs without automatic analysis.
     // Keep originals in private storage and log them for later moderator review.
     if (!settings.enabled) {
       const ext = MIME_EXTENSIONS[mime]
-      const path = `${authData.user.id}/image-${Date.now()}-${Math.random().toString(36).slice(2, 9)}.${ext}`
+      const path = `${userId}/image-${Date.now()}-${Math.random().toString(36).slice(2, 9)}.${ext}`
       const { error: uploadError } = await adminDb.storage.from('community-private').upload(path, bytes, { contentType: mime, upsert: false })
       if (uploadError) return res.status(500).json({ error: 'image_evidence_storage_failed' })
       const { error: logError } = await adminDb.from('ai_moderation_logs').insert({
-        user_id: authData.user.id,
+        user_id: userId,
         content: '[Photo envoyée pendant la pause de l’IA]',
         image_path: path,
         allowed: true,
@@ -304,7 +329,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     // Keep the original image in the private bucket so an authorized moderator
     // can inspect exactly what the model analyzed. The path is never exposed to members.
     const ext = MIME_EXTENSIONS[mime]
-    const path = `${authData.user.id}/image-${Date.now()}-${Math.random().toString(36).slice(2, 9)}.${ext}`
+    const path = `${userId}/image-${Date.now()}-${Math.random().toString(36).slice(2, 9)}.${ext}`
     const { error: uploadError } = await adminDb.storage.from('community-private').upload(path, bytes, {
       contentType: mime,
       upsert: false,
@@ -312,7 +337,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (uploadError) return res.status(500).json({ error: 'image_evidence_storage_failed' })
 
     const { error: logError } = await adminDb.from('ai_moderation_logs').insert({
-      user_id: authData.user.id,
+      user_id: userId,
       content: (blocked ? 'Image bloquée automatiquement. ' : 'Image signalée pour vérification. ') + moderationExplanation + (categoryNames.length ? ' Catégories techniques : ' + categoryNames.join(', ') + '.' : ''),
       image_path: path,
       allowed: !blocked,
@@ -333,6 +358,28 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         message: 'Cette image a été bloquée par la modération automatique. ' + moderationExplanation + (categoryNames.length ? ' Catégories détectées : ' + categoryNames.join(', ') + '.' : ''),
         visual_description: visualDescription,
       })
+    }
+
+    if (isPerchanceToken && purpose === 'private_message') {
+      const attachmentPath = userId + '/' + recipientId + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 10) + '.' + ext
+      const { error: attachmentError } = await adminDb.storage.from('chat-attachments').upload(attachmentPath, bytes, {
+        contentType: mime,
+        upsert: false,
+      })
+      if (attachmentError) return res.status(500).json({ error: 'chat_attachment_upload_failed' })
+      const { data: message, error: messageError } = await adminDb.from('messages').insert({
+        sender: userId,
+        recipient: recipientId,
+        subject: 'Image créée avec Perchance',
+        body: 'Image créée avec Perchance',
+        attachment_path: attachmentPath,
+        attachment_type: 'image',
+      }).select('id').single()
+      if (messageError || !message) {
+        await adminDb.storage.from('chat-attachments').remove([attachmentPath])
+        return res.status(500).json({ error: 'chat_message_create_failed' })
+      }
+      return res.status(200).json({ ok: true, message_id: message.id, image_url: 'private-media:' + path })
     }
 
     return res.status(200).json({ image_url: 'private-media:' + path })
