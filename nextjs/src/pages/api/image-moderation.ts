@@ -307,7 +307,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       categories,
       category_scores: scores,
       decision: 'automatic',
-      context: uploadContext,
+      context: { ...uploadContext, visual_description: visualDescription },
     })
     if (logError) {
       await adminDb.storage.from('community-private').remove([path])
