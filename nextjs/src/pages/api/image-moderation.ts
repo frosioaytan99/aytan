@@ -1,6 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { createClient } from '@supabase/supabase-js'
-import { consumeApiRateLimit } from '@/lib/rateLimit'
+import { consumeApiRateLimit } from '../../lib/rateLimit'
 import sharp from 'sharp'
 
 export const config = {
