@@ -25,6 +25,51 @@ export default function IndividualPage() {
   const [busy,setBusy]=useState(false)
   const [status,setStatus]=useState('')
   const [loading,setLoading]=useState(true)
+  const [perchanceVerification,setPerchanceVerification]=useState<any>(null)
+  const [verificationFile,setVerificationFile]=useState<File|null>(null)
+  const [verificationConsent,setVerificationConsent]=useState(false)
+  const [verificationBusy,setVerificationBusy]=useState(false)
+  const [verificationStatus,setVerificationStatus]=useState('')
+
+  async function loadPerchanceStatus(){
+    const {data:{session}}=await supabase.auth.getSession()
+    if(!session?.access_token)return
+    const response=await fetch('/api/perchance-verification',{headers:{Authorization:'Bearer '+session.access_token},cache:'no-store'})
+    const payload=await response.json().catch(()=>null)
+    if(!response.ok)throw new Error(payload?.error||'Vérification indisponible')
+    setPerchanceVerification(payload)
+  }
+
+  async function submitPerchanceVerification(e:any){
+    e.preventDefault()
+    if(!verificationConsent){setVerificationStatus('Tu dois accepter explicitement avant d’envoyer ta photo.');return}
+    if(!verificationFile){setVerificationStatus('Ajoute une photo de ton visage pour que le modérateur puisse te reconnaître.');return}
+    if(!['image/jpeg','image/png','image/webp'].includes(verificationFile.type)){setVerificationStatus('Formats acceptés : JPG, PNG ou WEBP.');return}
+    if(verificationFile.size>8*1024*1024){setVerificationStatus('La photo doit faire 8 Mo maximum.');return}
+    setVerificationBusy(true);setVerificationStatus('Envoi sécurisé de ta demande…')
+    try{
+      const imageBase64=await new Promise<string>((resolve,reject)=>{
+        const reader=new FileReader()
+        reader.onload=()=>resolve(String(reader.result||''))
+        reader.onerror=()=>reject(new Error('Lecture de la photo impossible.'))
+        reader.readAsDataURL(verificationFile)
+      })
+      const {data:{session}}=await supabase.auth.getSession()
+      if(!session?.access_token)throw new Error('Session expirée. Reconnecte-toi.')
+      const invitationId=perchanceVerification?.request?.status==='invited'?perchanceVerification.request.id:undefined
+      const response=await fetch('/api/perchance-verification',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token},body:JSON.stringify({action:'submit_photo',consent:true,image_base64:imageBase64,invitation_id:invitationId})})
+      const payload=await response.json().catch(()=>null)
+      if(!response.ok)throw new Error(payload?.error||'Envoi impossible')
+      setVerificationFile(null);setVerificationConsent(false)
+      setVerificationStatus('Demande envoyée. Un modérateur doit maintenant l’examiner.')
+      await loadPerchanceStatus()
+    }catch(error:any){setVerificationStatus(error.message||'Demande impossible.')}
+    finally{setVerificationBusy(false)}
+  }
+
+  useEffect(()=>{
+    if(activeTab==='perchance')void loadPerchanceStatus().catch((error:any)=>setVerificationStatus(error.message||'Vérification indisponible.'))
+  },[activeTab])
 
   async function loadFeed(){
     const {data:{user}}=await supabase.auth.getUser()
@@ -178,13 +223,28 @@ export default function IndividualPage() {
             </section>:activeTab==='perchance'?<section className="card" style={{padding:22,lineHeight:1.65,border:'1px solid rgba(124,58,237,.35)'}}>
               <p style={{fontWeight:800,letterSpacing:'.08em',fontSize:12,color:'#7c3aed'}}>SERVICE EXTERNE · 18+</p>
               <h2 style={{marginTop:6}}>✨ Perchance</h2>
-              <p>Perchance est le service externe que tu souhaites retrouver dans l’espace 18+. Cette rubrique est maintenant visible ici, mais son ouverture reste verrouillée tant qu’une vérification d’âge fiable et respectueuse de la vie privée n’est pas opérationnelle.</p>
-              <div role="status" style={{padding:14,borderRadius:12,background:'rgba(245,158,11,.10)',border:'1px solid rgba(245,158,11,.35)',margin:'16px 0'}}>
-                <b>Accès non activé</b>
-                <p style={{margin:'6px 0 0'}}>Une date de naissance déclarée, une simple validation par un modérateur ou une estimation de l’âge à partir d’un selfie ne prouvent pas qu’une personne a 18 ans. Aucun selfie ni document d’identité ne sera demandé ou stocké par cette rubrique.</p>
-              </div>
-              <p>Avant d’activer Perchance, Weshbien2 doit connecter un moyen indépendant de preuve de majorité qui ne transmet au site que le résultat « 18 ans ou plus », sans conserver la pièce justificative. Le site n’a pas encore de fournisseur de vérification configuré.</p>
-              <p style={{fontSize:13,opacity:.8}}>Aucune redirection vers Perchance n’est proposée tant que cette condition n’est pas remplie. Cela évite de contourner le contrôle d’âge du service externe.</p>
+              <p>La vérification est examinée par un administrateur ou un modérateur. La photo sert uniquement à reconnaître la personne ; son âge n’est jamais estimé à partir de son apparence.</p>
+              {perchanceVerification?.verified?<div role="status" style={{padding:16,borderRadius:12,background:'rgba(22,163,74,.10)',border:'1px solid rgba(22,163,74,.35)',margin:'16px 0'}}>
+                <b>✓ Accès Perchance autorisé par un modérateur</b>
+                <p>Validation enregistrée le {perchanceVerification.verified_at?new Date(perchanceVerification.verified_at).toLocaleDateString('fr-FR'):'—'}.</p>
+                <a href="https://perchance.org" target="_blank" rel="noreferrer" style={{display:'inline-block',padding:'11px 16px',borderRadius:12,background:'#6d28d9',color:'#fff',fontWeight:800,textDecoration:'none'}}>Ouvrir Perchance ↗</a>
+              </div>:perchanceVerification?.request?.status==='pending_review'?<div role="status" style={{padding:14,borderRadius:12,background:'rgba(245,158,11,.10)',border:'1px solid rgba(245,158,11,.35)',margin:'16px 0'}}>
+                <b>Demande en attente</b><p>Un administrateur ou modérateur doit examiner ta photo. Perchance restera verrouillé jusque-là.</p>
+              </div>:<form onSubmit={submitPerchanceVerification} style={{padding:16,borderRadius:12,border:'1px solid rgba(124,58,237,.3)',margin:'16px 0',display:'grid',gap:12}}>
+                {perchanceVerification?.request?.status==='invited'?<b>Invitation reçue d’un modérateur : accepte en envoyant une photo après avoir lu le consentement ci-dessous.</b>:<b>Demander une vérification manuelle</b>}
+                <label style={{display:'grid',gap:6}}>Photo récente de ton visage
+                  <input type="file" accept="image/jpeg,image/png,image/webp" capture="user" onChange={e=>setVerificationFile(e.target.files?.[0]||null)} disabled={verificationBusy}/>
+                </label>
+                {verificationFile&&<small>Photo sélectionnée : {verificationFile.name}</small>}
+                <label style={{display:'flex',gap:9,alignItems:'flex-start',fontSize:13,lineHeight:1.5}}>
+                  <input type="checkbox" checked={verificationConsent} onChange={e=>setVerificationConsent(e.target.checked)} disabled={verificationBusy} style={{marginTop:3}}/>
+                  <span>J’accepte volontairement d’envoyer cette photo aux administrateurs et modérateurs autorisés pour qu’ils puissent me reconnaître. Elle sera supprimée après leur décision. Je comprends que mon apparence ne sert pas à estimer mon âge.</span>
+                </label>
+                <button type="submit" disabled={verificationBusy||!verificationConsent||!verificationFile} style={{padding:'12px 16px',border:0,borderRadius:12,background:'#6d28d9',color:'#fff',fontWeight:800}}>{verificationBusy?'Envoi…':perchanceVerification?.request?.status==='invited'?'Accepter et envoyer ma photo':'Envoyer ma demande'}</button>
+              </form>}
+              {verificationStatus&&<p role="status" style={{fontSize:13}}>{verificationStatus}</p>}
+              {perchanceVerification?.request?.status==='rejected'&&!perchanceVerification?.verified&&<p style={{fontSize:13}}>La dernière demande a été refusée. Tu peux en déposer une nouvelle si un modérateur peut confirmer personnellement ta majorité.</p>}
+              <p style={{fontSize:12,opacity:.8}}>Les demandes ne sont accessibles qu’aux administrateurs et modérateurs. La photo est stockée dans un espace privé et supprimée après la décision. Une approbation n’est possible que si le modérateur confirme connaître personnellement la personne et pouvoir confirmer sa majorité à partir d’informations fiables, indépendantes de la photo.</p>
               <button type="button" onClick={()=>setActiveTab('fil')} style={{padding:'11px 16px',border:0,borderRadius:12,background:'#6d28d9',color:'#fff',fontWeight:700}}>Retour aux publications</button>
             </section>:<>
 
