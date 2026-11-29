@@ -175,6 +175,15 @@ export default function App({ Component, pageProps }: AppProps) {
       window.addEventListener('weshbien:notifications-read', notificationsReadHandler)
       refreshUnreadNotifications()
       const seenIncoming = new Set<string>()
+      const seenNotificationIds = new Set<string>()
+      let pollCursor = new Date(Date.now() - 15000).toISOString()
+      const notifyNotification = (row: any) => {
+        if (!row?.id || seenNotificationIds.has(row.id)) return
+        seenNotificationIds.add(row.id)
+        if (seenNotificationIds.size > 500) seenNotificationIds.clear()
+        onNotice(new CustomEvent('weshbien:notify', { detail: { message: [row?.title, row?.message || row?.body].filter(Boolean).join(' — ') || 'Nouvelle notification', href: row?.link || '/notifications' } }))
+        refreshUnreadNotifications()
+      }
       const notifyIncomingMessage = async (senderId: string) => {
         const { data: profile } = await supabase.from('profiles').select('display_name,username').eq('id', senderId).maybeSingle()
         if (!active) return
@@ -209,11 +218,37 @@ export default function App({ Component, pageProps }: AppProps) {
           }
         })
         .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: 'user_id=eq.' + userId }, payload => {
-          const row: any = payload.new
-          onNotice(new CustomEvent('weshbien:notify', { detail: { message: [row?.title, row?.message || row?.body].filter(Boolean).join(' — ') || 'Nouvelle notification', href: row?.link || '/notifications' } }))
-          refreshUnreadNotifications()
+          notifyNotification(payload.new)
         })
 .subscribe()
+
+      // Filet de sécurité : les pop-up continuent de fonctionner même si Realtime
+      // est déconnecté ou ne relaie plus les événements.
+      const pollIncoming = async () => {
+        if (!active || document.visibilityState === 'hidden') return
+        const since = pollCursor
+        const [messageResult, notificationResult] = await Promise.all([
+          supabase.from('messages').select('id,sender,recipient,created_at').eq('recipient', userId).gt('created_at', since).order('created_at', { ascending: true }).limit(50),
+          supabase.from('notifications').select('id,title,message,body,link,created_at').eq('user_id', userId).gt('created_at', since).order('created_at', { ascending: true }).limit(50)
+        ])
+        if (messageResult.error || notificationResult.error) {
+          console.warn('Vérification de secours des notifications impossible', messageResult.error || notificationResult.error)
+          return
+        }
+        const rows = [...(messageResult.data || []), ...(notificationResult.data || [])]
+        const newest = rows.reduce((value, row: any) => row.created_at && row.created_at > value ? row.created_at : value, since)
+        pollCursor = newest > since ? newest : new Date().toISOString()
+        for (const row of messageResult.data || []) {
+          if (!row.id || seenIncoming.has(row.id) || row.sender === userId) continue
+          seenIncoming.add(row.id)
+          void notifyIncomingMessage(row.sender)
+        }
+        for (const row of notificationResult.data || []) notifyNotification(row)
+        refreshUnreadMessages()
+        refreshUnreadNotifications()
+      }
+      void pollIncoming()
+      incomingPollTimer = setInterval(() => { void pollIncoming() }, 10000)
     }
     supabase.auth.getUser().then(({ data }) => {
       if (active) { setSignedIn(!!data.user); setGuestName(data.user?.is_anonymous ? String(data.user.user_metadata?.display_name || 'Invité') : ''); document.documentElement.dataset.guest = data.user?.is_anonymous ? 'true' : 'false'; attach(data.user?.id || null) }
