@@ -47,12 +47,13 @@ export default function IndividualPage() {
   const [perchanceLibraryImages,setPerchanceLibraryImages]=useState<any[]>([])
   const [perchanceBusy,setPerchanceBusy]=useState(false)
   const perchanceFrameRef=useRef<HTMLIFrameElement|null>(null)
+  const perchanceOriginRef=useRef<string|null>(null)
 
   function sendPerchanceCommand(type:string,extra:Record<string,any>={}){
     const target=perchanceFrameRef.current?.contentWindow
     if(!target){setPerchanceTransferStatus('Le générateur Perchance n’est pas encore chargé.');return}
     const requestId='wb2-'+Date.now()+'-'+Math.random().toString(36).slice(2,8)
-    target.postMessage({type,...extra,requestId},'https://null.perchance.org')
+    target.postMessage({type,...extra,requestId},perchanceOriginRef.current||'*')
     return requestId
   }
   function pingPerchance(){setPerchanceTransferStatus('Connexion au générateur…');sendPerchanceCommand('weshbien2:ping')}
@@ -64,7 +65,7 @@ export default function IndividualPage() {
   }
   function replyToPerchance(target:Window|null,status:string,message:string){
     if(!target)return
-    target.postMessage({type:'weshbien2:perchance-ack',status,message},'https://null.perchance.org')
+    target.postMessage({type:'weshbien2:perchance-ack',status,message},perchanceOriginRef.current||'*')
   }
 
   async function loadPerchanceStatus(){
@@ -157,7 +158,11 @@ export default function IndividualPage() {
 
   useEffect(()=>{
     const receivePerchanceImage=async(event:MessageEvent)=>{
-      if(event.origin!=='https://null.perchance.org'||event.source!==perchanceFrameRef.current?.contentWindow)return
+      const hostname=(()=>{try{return new URL(event.origin).hostname}catch{return ''}})()
+      const validPerchanceOrigin=hostname==='perchance.org'||hostname.endsWith('.perchance.org')
+      if(!validPerchanceOrigin||event.source!==perchanceFrameRef.current?.contentWindow)return
+      if(perchanceOriginRef.current&&event.origin!==perchanceOriginRef.current)return
+      if(!perchanceOriginRef.current)perchanceOriginRef.current=event.origin
       if(event.data?.type==='weshbien2:perchance-ready'){setPerchanceReady(true);setPerchanceTransferStatus('✓ Générateur Perchance connecté à Weshbien2.');return}
       if(event.data?.type==='weshbien2:perchance-images'){
         const images=Array.isArray(event.data.images)?event.data.images:[]
@@ -380,7 +385,7 @@ export default function IndividualPage() {
                 </div>
                 <div id="perchance-embedded-generator" style={{border:'1px solid rgba(124,58,237,.35)',borderRadius:12,overflow:'hidden'}}>
                   <div style={{padding:9,fontSize:12,display:'flex',justifyContent:'space-between',gap:8}}><b>Générateur Perchance</b><span>{perchanceReady?'Connecté':'Connexion…'}</span></div>
-                  <iframe ref={perchanceFrameRef} title="Générateur Perchance piloté par Weshbien2" src="https://null.perchance.org/natsevknzt?weshbien2=1" onLoad={pingPerchance} style={{display:'block',width:'100%',height:720,border:0,background:'#fff'}} allow="fullscreen; clipboard-read; clipboard-write"/>
+                  <iframe ref={perchanceFrameRef} title="Générateur Perchance piloté par Weshbien2" src="https://perchance.org/natsevknzt?weshbien2=1" onLoad={pingPerchance} style={{display:'block',width:'100%',height:720,border:0,background:'#fff'}} allow="fullscreen; clipboard-read; clipboard-write"/>
                 </div>
                 {perchanceLibraryImages.length>0&&<div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(120px,1fr))',gap:9}}>{perchanceLibraryImages.map((item:any,index:number)=>{const src=item.dataUrl||item.imageDataUrl||item.url;return src?<div key={item.id||index}><img src={src} alt={'Image Perchance '+(index+1)} style={{width:'100%',height:150,objectFit:'contain',borderRadius:8}}/><small>{item.prompt||'Image '+(index+1)}{item.seed?' · seed '+item.seed:''}</small></div>:null})}</div>}
                 <h3 style={{margin:'8px 0 0'}}>📨 Envoyer une image Perchance dans une discussion</h3>
