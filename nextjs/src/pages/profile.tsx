@@ -56,7 +56,7 @@ export default function ProfilePage() {
   if(!relationship?.id||!relationship.partner?.id)return
   setCouplePartner(relationship)
   try{
-   const key='weshbien-couple-celebrated-'+relationship.id+'-'+currentUser
+   const key='weshbien-couple-celebrated-'+relationship.id
    if(!window.localStorage.getItem(key)){
     window.localStorage.setItem(key,'1')
     setCoupleCelebration(relationship)
