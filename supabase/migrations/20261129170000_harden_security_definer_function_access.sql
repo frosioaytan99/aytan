@@ -103,3 +103,53 @@ revoke execute on function public.is_blocked_between(uuid, uuid) from public, an
 grant execute on function public.is_blocked_between(uuid, uuid) to authenticated, service_role;
 revoke execute on function public.is_user_suspended(uuid) from public, anon;
 grant execute on function public.is_user_suspended(uuid) to authenticated, service_role;
+
+-- Keep public friendship widgets privacy-aware without relying on auth.uid()
+-- inside a nested SECURITY DEFINER call (which is NULL for anonymous visitors).
+create or replace function public.get_public_friendship_activity()
+returns table(id uuid, sender_id uuid, recipient_id uuid, updated_at timestamptz)
+language sql
+stable
+security definer
+set search_path = ''
+as $function$
+  select fr.id, fr.sender_id, fr.recipient_id, fr.updated_at
+  from public.friend_requests fr
+  join public.profiles ps on ps.id = fr.sender_id
+  join public.profiles pr on pr.id = fr.recipient_id
+  where fr.status = 'accepted'
+    and coalesce(ps.is_private, false) = false
+    and coalesce(pr.is_private, false) = false
+    and not exists (
+      select 1 from public.blocks b
+      where (b.blocker_id = fr.sender_id and b.blocked_id = fr.recipient_id)
+         or (b.blocker_id = fr.recipient_id and b.blocked_id = fr.sender_id)
+    )
+  order by fr.updated_at desc
+  limit 30;
+$function$;
+
+create or replace function public.get_public_friend_count(target_profile uuid)
+returns integer
+language sql
+stable
+security definer
+set search_path = ''
+as $function$
+  select case
+    when not exists (
+      select 1 from public.profiles p
+      where p.id = target_profile and coalesce(p.is_private, false) = false
+    ) then 0
+    else (
+      select count(distinct case when fr.sender_id = target_profile then fr.recipient_id else fr.sender_id end)::integer
+      from public.friend_requests fr
+      where fr.status = 'accepted'
+        and (fr.sender_id = target_profile or fr.recipient_id = target_profile)
+    )
+  end;
+$function$;
+revoke execute on function public.get_public_friendship_activity() from public;
+grant execute on function public.get_public_friendship_activity() to anon, authenticated, service_role;
+revoke execute on function public.get_public_friend_count(uuid) from public;
+grant execute on function public.get_public_friend_count(uuid) to anon, authenticated, service_role;
