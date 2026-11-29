@@ -10,7 +10,7 @@ type Msg={id:string;sender:string;recipient:string;subject:string|null;body:stri
 type Reaction={id:string;message_id:string;user_id:string;emoji:string}
 function renderFormattedMessage(value:string|null|undefined):ReactNode {
  if(!value)return null
- const tokens=value.split(/(\\*\\*[^*\\n]+\\*\\*|__[^_\\n]+__|~~[^~\\n]+~~|`[^`\\n]+`|\\*[^*\\n]+\\*)/g)
+ const tokens=value.split(/(\*\*[^*\n]+\*\*|__[^_\n]+__|~~[^~\n]+~~|`[^`\n]+`|\*[^*\n]+\*)/g)
  return tokens.map((token,index)=>{
   if(token.startsWith('**')&&token.endsWith('**'))return <strong key={index}>{token.slice(2,-2)}</strong>
   if(token.startsWith('__')&&token.endsWith('__'))return <u key={index}>{token.slice(2,-2)}</u>
