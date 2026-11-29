@@ -73,7 +73,7 @@ export default function IndividualPage() {
     try{
       const {data:{user}}=await supabase.auth.getUser()
       if(!user)throw new Error('Session expirée. Reconnecte-toi.')
-      await uploadModeratedCommunityImage(perchanceImage,'private_message',perchanceTargetId)
+      await uploadModeratedCommunityImage(perchanceImage,'private_message',perchanceTargetId,'perchance')
       setPerchanceTransferStatus('Envoi de la photo…')
       const ext=communityImageExtension(perchanceImage)
       uploadedPath=user.id+'/'+perchanceTargetId+'/'+Date.now()+'-'+Math.random().toString(36).slice(2,10)+'.'+ext

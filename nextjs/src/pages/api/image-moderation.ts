@@ -78,6 +78,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const token = typeof auth === 'string' && auth.startsWith('Bearer ') ? auth.slice(7).trim() : ''
   if (!token) return res.status(401).json({ error: 'authentication_required' })
   const configuredTransferToken = process.env.PERCHANCE_TRANSFER_TOKEN || ''
+  const isPerchanceUpload = req.body?.source === 'perchance'
   const isPerchanceToken = Boolean(configuredTransferToken) &&
     timingSafeEqual(createHash('sha256').update(token).digest(), createHash('sha256').update(configuredTransferToken).digest())
 
@@ -111,7 +112,18 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const { data: authData, error: authError } = await authClient.auth.getUser(token)
       if (authError || !authData.user) return res.status(401).json({ error: 'invalid_session' })
       if (authData.user.is_anonymous) return res.status(403).json({ error: 'guest_uploads_not_allowed' })
-      userId = userId
+      userId = authData.user.id
+      if (isPerchanceUpload) {
+        const [{ data: profile, error: profileError }, { data: role, error: roleError }, { data: approved, error: approvedError }] = await Promise.all([
+          adminDb.from('profiles').select('age').eq('id', userId).maybeSingle(),
+          adminDb.from('user_roles').select('role').eq('user_id', userId).maybeSingle(),
+          adminDb.from('perchance_age_verifications').select('id').eq('user_id', userId).eq('status', 'approved').limit(1).maybeSingle(),
+        ])
+        if (profileError || roleError || approvedError) return res.status(503).json({ error: 'perchance_transfer_access_check_failed' })
+        const ageEligible = Number.isFinite(Number(profile?.age)) && Number(profile?.age) >= 18
+        const verified = ageEligible && (role?.role === 'admin' || Boolean(approved))
+        if (!verified) return res.status(403).json({ error: 'perchance_transfer_access_denied' })
+      }
     }
 
     const rateAllowed = await consumeApiRateLimit(adminDb, 'image-moderation:' + userId, 6, 60)
@@ -119,6 +131,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (!rateAllowed) return res.status(429).json({ error: 'rate_limit_exceeded', retry_after_seconds: 60 })
     const purpose = req.body?.purpose === 'private_message' ? 'private_message' : null
     const recipientId = typeof req.body?.recipient_id === 'string' ? req.body.recipient_id.trim() : ''
+    if (isPerchanceUpload && purpose !== 'private_message') return res.status(400).json({ error: 'invalid_perchance_transfer_purpose' })
     let uploadContext: Record<string, any> = {}
     if (purpose === 'private_message') {
       if (!UUID_RE.test(recipientId) || recipientId === userId) return res.status(400).json({ error: 'invalid_message_recipient' })
@@ -146,7 +159,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (roleError) return res.status(503).json({ error: 'role_check_failed' })
     const isAdmin = role?.role === 'admin' && !isPerchanceToken
     const { data: bypassGrant } = isPerchanceToken ? { data: null } : await adminDb.from('photo_moderation_bypass_users').select('user_id').eq('user_id', userId).maybeSingle()
-    if (isAdmin || bypassGrant) {
+    if ((isAdmin || bypassGrant) && !isPerchanceUpload) {
       const ext = MIME_EXTENSIONS[mime]
       const path = `${userId}/image-${Date.now()}-${Math.random().toString(36).slice(2, 9)}.${ext}`
       const { error: uploadError } = await adminDb.storage.from('community-private').upload(path, bytes, { contentType: mime, upsert: false })
@@ -170,7 +183,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     // Perchance transfers must never bypass image moderation, even during a site-wide pause.
-    if (isPerchanceToken && !settings.enabled) {
+    if ((isPerchanceToken || isPerchanceUpload) && !settings.enabled) {
       return res.status(503).json({ error: 'perchance_moderation_temporarily_unavailable' })
     }
 
