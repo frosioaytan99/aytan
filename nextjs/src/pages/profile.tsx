@@ -95,6 +95,11 @@ export default function ProfilePage() {
      else setCouplePartner(null)
     }
    }else if(!cancelled){setCoupleStatus('');setCouplePartner(null)}
+   // Preview-only test: show the real celebration modal on the signed-in user's own profile.
+   // This uses mock display data only; it does not call the couple API or write to Supabase/localStorage.
+   if(!cancelled&&target===user.id&&router.query.testCoupleCelebration==='1'){
+    setCoupleCelebration({id:'isolated-preview-only',since:new Date().toISOString(),partner:{id:user.id,display_name:'Partenaire de test',username:'partenaire_test',avatar_url:null}})
+   }
    if(session?.access_token){const roleResponse=await fetch('/api/member-role?user_id='+encodeURIComponent(target),{headers:{Authorization:'Bearer '+session.access_token},cache:'no-store'});const rolePayload=await roleResponse.json().catch(()=>null);setProfileRole(roleResponse.ok&&['admin','moderator'].includes(rolePayload?.role)?rolePayload.role:'member')}else setProfileRole('member')
    const {data,error}=await supabase.from('profiles').select('id,display_name,username,bio,interests,avatar_url,is_private,age,city,favorite_music,hobbies,gender,gallery_urls,last_seen_at').eq('id',target).maybeSingle()
    const {data:earned}=await supabase.from('user_badges').select('badge_id,badges(id,name,description,emoji)').eq('user_id',target)
@@ -115,7 +120,7 @@ export default function ProfilePage() {
   }
   loadProfile()
   return()=>{cancelled=true}
- },[router.isReady,router.query.id])
+ },[router.isReady,router.query.id,router.query.testCoupleCelebration])
 
  async function reportProfile(){
   const reason=window.prompt('Pourquoi souhaites-tu signaler ce profil ?')
