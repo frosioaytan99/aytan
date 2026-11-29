@@ -10,11 +10,15 @@ export async function consumeApiRateLimit(
   limit: number,
   windowSeconds: number,
 ): Promise<boolean | null> {
-  const { data, error } = await client.rpc('consume_api_rate_limit', {
-    p_bucket: bucket,
-    p_limit: limit,
-    p_window_seconds: windowSeconds,
-  })
-  if (error || typeof data !== 'boolean') return null
-  return data
+  try {
+    const { data, error } = await client.rpc('consume_api_rate_limit', {
+      p_bucket: bucket,
+      p_limit: limit,
+      p_window_seconds: windowSeconds,
+    })
+    if (error || typeof data !== 'boolean') return null
+    return data
+  } catch {
+    return null
+  }
 }

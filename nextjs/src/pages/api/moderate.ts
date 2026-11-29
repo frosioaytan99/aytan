@@ -4,6 +4,8 @@ import { consumeApiRateLimit } from '../../lib/rateLimit'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
+export const config = { api: { bodyParser: { sizeLimit: '5kb' } } }
+
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   res.setHeader('Cache-Control', 'no-store')
 
@@ -51,7 +53,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(403).json({ error: 'moderator_access_required' })
     }
 
-    const functionUrl = `${supabaseUrl.replace(/\/+$/, '')}/functions/v1/moderate`
+    const functionUrl = `${supabaseUrl.replace(/\\/+$/, '')}/functions/v1/moderate`
     const rateAllowed = await consumeApiRateLimit(adminClient, 'message-moderation:' + userData.user.id, 30, 60)
     if (rateAllowed === null) return res.status(503).json({ error: 'rate_limit_check_unavailable' })
     if (!rateAllowed) return res.status(429).json({ error: 'rate_limit_exceeded', retry_after_seconds: 60 })

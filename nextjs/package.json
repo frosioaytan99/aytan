@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "test": "node --test src/lib/perchanceBridge.test.cjs"
+    "test": "node --test src/lib/*.test.cjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.0.0",
