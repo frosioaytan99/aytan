@@ -130,11 +130,21 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (rateAllowed === null) return res.status(503).json({ error: 'rate_limit_check_unavailable' })
     if (!rateAllowed) return res.status(429).json({ error: 'rate_limit_exceeded', retry_after_seconds: 60 })
     const purpose = req.body?.purpose === 'private_message' ? 'private_message' : req.body?.purpose === 'individual_post' ? 'individual_post' : null
+    const requestId = typeof req.body?.request_id === 'string' && /^[a-zA-Z0-9._:-]{1,120}$/.test(req.body.request_id) ? req.body.request_id : ''
     const recipientId = typeof req.body?.recipient_id === 'string' ? req.body.recipient_id.trim() : ''
     if (isPerchanceUpload && purpose !== 'private_message' && purpose !== 'individual_post') return res.status(400).json({ error: 'invalid_perchance_transfer_purpose' })
     if (purpose === 'individual_post' && !isPerchanceUpload) return res.status(400).json({ error: 'invalid_individual_post_source' })
+    if (purpose === 'individual_post' && requestId) {
+      const { data: previousLog, error: previousLogError } = await adminDb.from('ai_moderation_logs')
+        .select('id,context').eq('user_id', userId).contains('context', { purpose: 'individual_post', request_id: requestId }).maybeSingle()
+      if (previousLogError) return res.status(503).json({ error: 'perchance_request_lookup_failed' })
+      if (previousLog) {
+        if (previousLog.context?.blocked === true) return res.status(400).json({ error: 'explicit_image_blocked', message: 'Cette image a déjà été refusée par la modération.' })
+        return res.status(202).json({ ok: true, pending_review: true, moderation_log_id: previousLog.id, duplicate: true })
+      }
+    }
     let uploadContext: Record<string, any> = {}
-    if (purpose === 'individual_post') uploadContext = { purpose, individual_post_id: randomUUID() }
+    if (purpose === 'individual_post') uploadContext = { purpose, individual_post_id: randomUUID(), ...(requestId ? { request_id: requestId } : {}) }
     if (purpose === 'private_message') {
       if (!UUID_RE.test(recipientId) || recipientId === userId) return res.status(400).json({ error: 'invalid_message_recipient' })
       const { data: friendship, error: friendshipError } = await adminDb.from('friend_requests')
@@ -361,7 +371,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       categories,
       category_scores: scores,
       decision: 'automatic',
-      context: { ...uploadContext, visual_description: visualDescription, visual_description_error: visualDescriptionError },
+      context: { ...uploadContext, blocked, visual_description: visualDescription, visual_description_error: visualDescriptionError },
     }).select('id').single()
     if (logError || !moderationLog) {
       await adminDb.storage.from('community-private').remove([path])
