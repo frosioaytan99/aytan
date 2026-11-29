@@ -21,5 +21,6 @@ export async function uploadModeratedCommunityImage(file: File, purpose?: 'priva
     ? 'La vérification des photos est temporairement indisponible. Réessaie plus tard.'
     : 'La photo n’a pas pu être vérifiée ou envoyée. Réessaie.'))
   if (typeof result?.image_url !== 'string') throw new Error('Le serveur n’a pas confirmé l’envoi de la photo.')
+  if (source === 'perchance' && (result?.delivered !== true || typeof result?.message_id !== 'string')) throw new Error('Le serveur n’a pas confirmé la création du message.')
   return result.image_url
 }

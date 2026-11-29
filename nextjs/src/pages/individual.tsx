@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Head from 'next/head'
 import Link from 'next/link'
 import { supabase } from '../lib/supabaseClient'
@@ -6,6 +6,7 @@ import MemberAvatar from '../components/MemberAvatar'
 import CommunityImage from '../components/CommunityImage'
 import { isAllowedCommunityImage, communityImageExtension } from '../lib/communityMedia'
 import { uploadModeratedCommunityImage } from '../lib/uploadModeratedCommunityImage'
+import { parsePerchanceImageMessage } from '../lib/perchanceBridge'
 
 type Comment = { id:string; post_id:string; author_id:string; body:string; created_at:string; profile?:any }
 type Post = { id:string; author_id:string; body:string; image_urls:string[]; created_at:string; is_anonymous?:boolean; profile?:any; likes:number; liked:boolean; comments:Comment[] }
@@ -37,6 +38,7 @@ export default function IndividualPage() {
   const [perchanceTargetsLoading,setPerchanceTargetsLoading]=useState(false)
   const [perchanceSendBusy,setPerchanceSendBusy]=useState(false)
   const [perchanceTransferStatus,setPerchanceTransferStatus]=useState('')
+  const perchanceFrameRef=useRef<HTMLIFrameElement|null>(null)
 
   async function loadPerchanceStatus(){
     const {data:{session}}=await supabase.auth.getSession()
@@ -64,26 +66,16 @@ export default function IndividualPage() {
     finally{setPerchanceTargetsLoading(false)}
   }
 
-  async function sendPerchanceImage(){
-    if(!perchanceImage||!perchanceTargetId||perchanceSendBusy)return
-    if(!isAllowedCommunityImage(perchanceImage)){setPerchanceTransferStatus('Image JPG, PNG, WEBP ou GIF de 8 Mo maximum.');return}
-    if(!window.confirm('Envoyer cette image créée avec Perchance dans la discussion sélectionnée ? Elle sera vérifiée avant envoi.'))return
-    setPerchanceSendBusy(true);setPerchanceTransferStatus('Vérification de l’image…')
-    let uploadedPath=''
+  async function sendPerchanceImage(fileOverride?:File,automatic=false){
+    const imageToSend=fileOverride||perchanceImage
+    if(!imageToSend||!perchanceTargetId||perchanceSendBusy)return
+    if(!isAllowedCommunityImage(imageToSend)){setPerchanceTransferStatus('Image JPG, PNG, WEBP ou GIF de 8 Mo maximum.');return}
+    if(!automatic&&!window.confirm('Envoyer cette image créée avec Perchance dans la discussion sélectionnée ? Elle sera vérifiée avant envoi.'))return
+    setPerchanceSendBusy(true);setPerchanceTransferStatus('Modération automatique de l’image…')
     try{
-      const {data:{user}}=await supabase.auth.getUser()
-      if(!user)throw new Error('Session expirée. Reconnecte-toi.')
-      await uploadModeratedCommunityImage(perchanceImage,'private_message',perchanceTargetId,'perchance')
-      setPerchanceTransferStatus('Envoi de la photo…')
-      const ext=communityImageExtension(perchanceImage)
-      uploadedPath=user.id+'/'+perchanceTargetId+'/'+Date.now()+'-'+Math.random().toString(36).slice(2,10)+'.'+ext
-      const {error:uploadError}=await supabase.storage.from('chat-attachments').upload(uploadedPath,perchanceImage,{contentType:perchanceImage.type,upsert:false})
-      if(uploadError)throw uploadError
-      const {error:messageError}=await supabase.from('messages').insert({sender:user.id,recipient:perchanceTargetId,subject:'Image créée avec Perchance',body:'Image créée avec Perchance',attachment_path:uploadedPath,attachment_type:'image'})
-      if(messageError)throw messageError
-      setPerchanceImage(null);setPerchanceTransferStatus('Image envoyée dans la discussion !')
+      await uploadModeratedCommunityImage(imageToSend,'private_message',perchanceTargetId,'perchance')
+      setPerchanceImage(null);setPerchanceTransferStatus('Image modérée et envoyée dans la discussion !')
     }catch(error:any){
-      if(uploadedPath)await supabase.storage.from('chat-attachments').remove([uploadedPath])
       setPerchanceTransferStatus(error?.message||'Le transfert a échoué.')
     }finally{setPerchanceSendBusy(false)}
   }
@@ -132,6 +124,34 @@ export default function IndividualPage() {
   useEffect(()=>{
     if(activeTab==='perchance')void loadPerchanceStatus().catch((error:any)=>setVerificationStatus(error.message||'Vérification indisponible.'))
   },[activeTab])
+
+  useEffect(()=>{
+    const receivePerchanceImage=async(event:MessageEvent)=>{
+      if(event.origin!=='https://null.perchance.org'||event.source!==perchanceFrameRef.current?.contentWindow)return
+      const payload=parsePerchanceImageMessage(event.data)
+      if(!payload){setPerchanceTransferStatus('Message reçu de Perchance invalide ou image trop volumineuse.');return}
+      try{
+        const response=await fetch(payload.imageDataUrl)
+        if(!response.ok)throw new Error('Lecture de l’image reçue impossible.')
+        const blob=await response.blob()
+        const extension=blob.type==='image/jpeg'?'jpg':blob.type.split('/')[1]
+        const file=new File([blob],'perchance-'+Date.now()+'.'+extension,{type:blob.type})
+        if(!isAllowedCommunityImage(file))throw new Error('Image non acceptée : JPG, PNG, WEBP ou GIF, 8 Mo maximum.')
+        setPerchanceImage(file)
+        if(payload.autoSend){
+          if(!perchanceTargetId)setPerchanceTransferStatus('Image reçue. Choisis d’abord une discussion sur Weshbien2 pour autoriser l’envoi automatique.')
+          else if(perchanceSendBusy)setPerchanceTransferStatus('Image reçue, mais un autre envoi est déjà en cours. Tu peux la renvoyer manuellement.')
+          else void sendPerchanceImage(file,true)
+        }else{
+          setPerchanceTransferStatus('Image reçue depuis Perchance. Vérifie le destinataire puis appuie sur Envoyer.')
+        }
+      }catch(error:any){
+        setPerchanceTransferStatus(error?.message||'Impossible de lire l’image reçue depuis Perchance.')
+      }
+    }
+    window.addEventListener('message',receivePerchanceImage)
+    return()=>window.removeEventListener('message',receivePerchanceImage)
+  },[perchanceTargetId,perchanceSendBusy])
 
   async function loadFeed(){
     const {data:{user}}=await supabase.auth.getUser()
@@ -286,10 +306,10 @@ export default function IndividualPage() {
               <p style={{fontWeight:800,letterSpacing:'.08em',fontSize:12,color:'#7c3aed'}}>GÉNÉRATEUR INTÉGRÉ · 18+</p>
               <h2 style={{marginTop:6}}>✨ Perchance</h2>
               <p>La vérification est examinée par un administrateur ou un modérateur. La photo sert uniquement à reconnaître la personne ; son âge n’est jamais estimé à partir de son apparence.</p>
-              {perchanceVerification&&!perchanceVerification.age_eligible?<div role="status" style={{padding:16,borderRadius:12,background:'rgba(220,38,38,.08)',border:'1px solid rgba(220,38,38,.3)',margin:'16px 0'}}><b>Accès refusé : 18 ans minimum</b><p>La date ou l’âge enregistré sur ton compte ne permet pas de confirmer que tu as au moins 18 ans. Perchance reste verrouillé.</p></div>:perchanceVerification?.admin_bypass?<div role="status" style={{padding:16,borderRadius:12,background:'rgba(22,163,74,.10)',border:'1px solid rgba(22,163,74,.35)',margin:'16px 0'}}><b>✓ Accès administrateur direct</b><p>Ton rôle administrateur te donne accès à Perchance sans invitation, photo ni validation manuelle.</p><div style={{marginTop:14,borderRadius:12,overflow:'hidden',border:'1px solid rgba(124,58,237,.35)'}}><iframe title="Générateur Perchance natsevknzt" src="https://null.perchance.org/natsevknzt" loading="lazy" referrerPolicy="strict-origin-when-cross-origin" allow="clipboard-read; clipboard-write; fullscreen" style={{display:'block',width:'100%',height:'min(78vh,820px)',minHeight:560,border:0,background:'#fff'}} /></div></div>:perchanceVerification?.verified?<div role="status" style={{padding:16,borderRadius:12,background:'rgba(22,163,74,.10)',border:'1px solid rgba(22,163,74,.35)',margin:'16px 0'}}>
+              {perchanceVerification&&!perchanceVerification.age_eligible?<div role="status" style={{padding:16,borderRadius:12,background:'rgba(220,38,38,.08)',border:'1px solid rgba(220,38,38,.3)',margin:'16px 0'}}><b>Accès refusé : 18 ans minimum</b><p>La date ou l’âge enregistré sur ton compte ne permet pas de confirmer que tu as au moins 18 ans. Perchance reste verrouillé.</p></div>:perchanceVerification?.admin_bypass?<div role="status" style={{padding:16,borderRadius:12,background:'rgba(22,163,74,.10)',border:'1px solid rgba(22,163,74,.35)',margin:'16px 0'}}><b>✓ Accès administrateur direct</b><p>Ton rôle administrateur te donne accès à Perchance sans invitation, photo ni validation manuelle.</p><div style={{marginTop:14,borderRadius:12,overflow:'hidden',border:'1px solid rgba(124,58,237,.35)'}}><iframe title="Générateur Perchance natsevknzt" ref={perchanceFrameRef} src="https://null.perchance.org/natsevknzt" loading="lazy" referrerPolicy="strict-origin-when-cross-origin" allow="clipboard-read; clipboard-write; fullscreen" style={{display:'block',width:'100%',height:'min(78vh,820px)',minHeight:560,border:0,background:'#fff'}} /></div></div>:perchanceVerification?.verified?<div role="status" style={{padding:16,borderRadius:12,background:'rgba(22,163,74,.10)',border:'1px solid rgba(22,163,74,.35)',margin:'16px 0'}}>
                 <b>✓ Accès Perchance autorisé par un modérateur</b>
                 <p>Validation enregistrée le {perchanceVerification.verified_at?new Date(perchanceVerification.verified_at).toLocaleDateString('fr-FR'):'—'}.</p>
-                <div style={{marginTop:14,borderRadius:12,overflow:'hidden',border:'1px solid rgba(124,58,237,.35)'}}><iframe title="Générateur Perchance natsevknzt" src="https://null.perchance.org/natsevknzt" loading="lazy" referrerPolicy="strict-origin-when-cross-origin" allow="clipboard-read; clipboard-write; fullscreen" style={{display:'block',width:'100%',height:'min(78vh,820px)',minHeight:560,border:0,background:'#fff'}} /></div>
+                <div style={{marginTop:14,borderRadius:12,overflow:'hidden',border:'1px solid rgba(124,58,237,.35)'}}><iframe title="Générateur Perchance natsevknzt" ref={perchanceFrameRef} src="https://null.perchance.org/natsevknzt" loading="lazy" referrerPolicy="strict-origin-when-cross-origin" allow="clipboard-read; clipboard-write; fullscreen" style={{display:'block',width:'100%',height:'min(78vh,820px)',minHeight:560,border:0,background:'#fff'}} /></div>
               </div>:perchanceVerification?.request?.status==='pending_review'?<div role="status" style={{padding:14,borderRadius:12,background:'rgba(245,158,11,.10)',border:'1px solid rgba(245,158,11,.35)',margin:'16px 0'}}>
                 <b>Demande en attente</b><p>Un administrateur ou modérateur doit examiner ta photo. Perchance restera verrouillé jusque-là.</p>
               </div>:<form onSubmit={submitPerchanceVerification} style={{padding:16,borderRadius:12,border:'1px solid rgba(124,58,237,.3)',margin:'16px 0',display:'grid',gap:12}}>
@@ -306,7 +326,7 @@ export default function IndividualPage() {
               </form>}
               {(perchanceVerification?.admin_bypass||perchanceVerification?.verified)&&<div style={{margin:'18px 0',padding:16,borderRadius:12,border:'1px solid rgba(124,58,237,.35)',display:'grid',gap:10}}>
                 <h3 style={{margin:0}}>📨 Envoyer une image Perchance dans une discussion</h3>
-                <p style={{margin:0,fontSize:13}}>Le générateur est intégré ci-dessus. Il ne fournit pas actuellement de méthode publique vérifiable pour transmettre automatiquement une image à Weshbien2. En attendant, importe ici l’image exportée depuis Perchance ; elle sera vérifiée avant l’envoi.</p>
+                <p style={{margin:0,fontSize:13}}>Le générateur intégré peut transmettre une image ici avec le bouton Weshbien2 sous l’image. Tu choisis la discussion sur cette page. Si tu actives l’envoi automatique dans Perchance, les images reçues sont envoyées à ce destinataire après la modération obligatoire. Tu peux aussi importer manuellement une image en secours.</p>
                 <label style={{display:'grid',gap:6}}>Image créée
                   <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={e=>setPerchanceImage(e.target.files?.[0]||null)} disabled={perchanceSendBusy}/>
                 </label>

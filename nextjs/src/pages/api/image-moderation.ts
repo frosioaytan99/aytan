@@ -373,6 +373,28 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       })
     }
 
+    if (isPerchanceUpload && purpose === 'private_message') {
+      const attachmentPath = userId + '/' + recipientId + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 10) + '.' + ext
+      const { error: attachmentError } = await adminDb.storage.from('chat-attachments').upload(attachmentPath, bytes, {
+        contentType: mime,
+        upsert: false,
+      })
+      if (attachmentError) return res.status(500).json({ error: 'chat_attachment_upload_failed' })
+      const { data: message, error: messageError } = await adminDb.from('messages').insert({
+        sender: userId,
+        recipient: recipientId,
+        subject: 'Image créée avec Perchance',
+        body: 'Image créée avec Perchance',
+        attachment_path: attachmentPath,
+        attachment_type: 'image',
+      }).select('id').single()
+      if (messageError || !message) {
+        await adminDb.storage.from('chat-attachments').remove([attachmentPath])
+        return res.status(500).json({ error: 'chat_message_create_failed' })
+      }
+      return res.status(200).json({ ok: true, delivered: true, message_id: message.id, image_url: 'private-media:' + path })
+    }
+
     if (isPerchanceToken && purpose === 'private_message') {
       const attachmentPath = userId + '/' + recipientId + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 10) + '.' + ext
       const { error: attachmentError } = await adminDb.storage.from('chat-attachments').upload(attachmentPath, bytes, {
