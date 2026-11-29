@@ -5,7 +5,6 @@ import { supabase } from '../lib/supabaseClient'
 import MemberAvatar from '../components/MemberAvatar'
 import CommunityImage from '../components/CommunityImage'
 import { isAllowedCommunityImage, communityImageExtension } from '../lib/communityMedia'
-import { uploadModeratedCommunityImage } from '../lib/uploadModeratedCommunityImage'
 import { parsePerchanceImageMessage } from '../lib/perchanceBridge'
 
 type Comment = { id:string; post_id:string; author_id:string; body:string; created_at:string; profile?:any }
@@ -34,9 +33,6 @@ export default function IndividualPage() {
   const [verificationStatus,setVerificationStatus]=useState('')
   const [perchanceImage,setPerchanceImage]=useState<File|null>(null)
   const [perchancePreviewUrl,setPerchancePreviewUrl]=useState('')
-  const [perchanceTargets,setPerchanceTargets]=useState<any[]>([])
-  const [perchanceTargetId,setPerchanceTargetId]=useState('')
-  const [perchanceTargetsLoading,setPerchanceTargetsLoading]=useState(false)
   const [perchanceSendBusy,setPerchanceSendBusy]=useState(false)
   const [perchanceTransferStatus,setPerchanceTransferStatus]=useState('')
   const [perchanceReady,setPerchanceReady]=useState(false)
@@ -64,37 +60,37 @@ export default function IndividualPage() {
     setPerchanceVerification(payload)
   }
 
-  async function loadPerchanceTransferTargets(){
-    if(perchanceTargetsLoading)return
-    setPerchanceTargetsLoading(true);setPerchanceTransferStatus('Chargement des discussions…')
-    try{
-      const {data:{user}}=await supabase.auth.getUser()
-      if(!user)throw new Error('Session expirée. Reconnecte-toi.')
-      const {data:history,error}=await supabase.from('messages').select('sender,recipient').or('sender.eq.'+user.id+',recipient.eq.'+user.id).order('created_at',{ascending:false}).limit(300)
-      if(error)throw error
-      const ids=[...new Set((history||[]).map((row:any)=>row.sender===user.id?row.recipient:row.sender).filter((id:string)=>id&&id!==user.id))]
-      const {data:profiles,error:profileError}=ids.length?await supabase.from('profiles').select('id,display_name,username').in('id',ids):{data:[],error:null}
-      if(profileError)throw profileError
-      setPerchanceTargets(profiles||[])
-      setPerchanceTransferStatus(profiles?.length?'Choisis la discussion de destination.':'Aucune discussion trouvée. Échange d’abord avec un membre.')
-    }catch(error:any){setPerchanceTransferStatus(error?.message||'Impossible de charger les discussions.')}
-    finally{setPerchanceTargetsLoading(false)}
-  }
-
-  async function sendPerchanceImage(fileOverride?:File,automatic=false,sourceWindow:Window|null=null){
+  async function sendPerchanceImage(fileOverride?:File,automatic=false,sourceWindow:Window|null=null,requestId?:string){
     const imageToSend=fileOverride||perchanceImage
-    if(!imageToSend||!perchanceTargetId||perchanceSendBusy)return
+    if(!imageToSend||perchanceSendBusy)return
     if(!isAllowedCommunityImage(imageToSend)){setPerchanceTransferStatus('Image JPG, PNG, WEBP ou GIF de 8 Mo maximum.');return}
-    if(!automatic&&!window.confirm('Envoyer cette image créée avec Perchance dans la discussion sélectionnée ? Elle sera vérifiée avant envoi.'))return
-    setPerchanceSendBusy(true);setPerchanceTransferStatus('Modération automatique de l’image…')
+    if(!automatic&&!window.confirm('Envoyer cette image créée avec Perchance dans le fil 18+ ? Elle sera vérifiée et devra être approuvée par un modérateur avant publication.'))return
+    setPerchanceSendBusy(true);setPerchanceTransferStatus('Vérification de l’image puis envoi à la modération…')
     try{
-      await uploadModeratedCommunityImage(imageToSend,'private_message',perchanceTargetId,'perchance')
-      setPerchanceImage(null);setPerchanceTransferStatus('Image modérée et envoyée dans la discussion !')
-      replyToPerchance(sourceWindow||perchanceWindowRef.current||null,'delivered','Image modérée et envoyée dans la discussion sélectionnée.')
+      const {data:{session}}=await supabase.auth.getSession()
+      if(!session?.access_token)throw new Error('Session expirée. Reconnecte-toi.')
+      const image=await new Promise<string>((resolve,reject)=>{
+        const reader=new FileReader()
+        reader.onload=()=>typeof reader.result==='string'?resolve(reader.result):reject(new Error('Lecture de la photo impossible.'))
+        reader.onerror=()=>reject(new Error('Lecture de la photo impossible.'))
+        reader.readAsDataURL(imageToSend)
+      })
+      const response=await fetch('/api/image-moderation',{
+        method:'POST',
+        headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token},
+        body:JSON.stringify({image,purpose:'individual_post',source:'perchance'})
+      })
+      const result=await response.json().catch(()=>null)
+      if(!response.ok)throw new Error(result?.message||result?.error||'La modération a refusé le transfert.')
+      if(result?.pending_review!==true||typeof result?.moderation_log_id!=='string')throw new Error('Le serveur n’a pas confirmé la mise en attente de modération.')
+      setPerchanceImage(null)
+      const message='Image reçue et envoyée à la modération. Elle apparaîtra dans le fil 18+ uniquement après validation.'
+      setPerchanceTransferStatus(message)
+      replyToPerchance(sourceWindow||perchanceWindowRef.current||null,'pending_review',message,requestId)
     }catch(error:any){
       const message=error?.message||'Le transfert a échoué.'
       setPerchanceTransferStatus(message)
-      replyToPerchance(sourceWindow||perchanceWindowRef.current||null,'rejected',message)
+      replyToPerchance(sourceWindow||perchanceWindowRef.current||null,'rejected',message,requestId)
     }finally{setPerchanceSendBusy(false)}
   }
 
@@ -184,11 +180,10 @@ export default function IndividualPage() {
         // Accuser réception de chaque image, notamment celles renvoyées depuis Perchance ouvert seul.
         replyToPerchance(event.source as Window,'received','Image reçue par Weshbien2.',event.data?.requestId,event.origin)
         if(payload.autoSend){
-          if(!perchanceTargetId){setPerchanceTransferStatus('Image reçue. Choisis d’abord une discussion sur Weshbien2 pour autoriser l’envoi automatique.')}
-          else if(perchanceSendBusy){setPerchanceTransferStatus('Image reçue, mais un autre envoi est déjà en cours. Tu peux la renvoyer manuellement.')}
-          else void sendPerchanceImage(file,true,event.source as Window)
+          if(perchanceSendBusy){setPerchanceTransferStatus('Image reçue, mais un autre envoi est déjà en cours. Tu peux la renvoyer manuellement.')}
+          else void sendPerchanceImage(file,true,event.source as Window,event.data?.requestId)
         }else{
-          setPerchanceTransferStatus('Image reçue depuis Perchance. Vérifie le destinataire puis appuie sur Envoyer.')
+          setPerchanceTransferStatus('Image reçue depuis Perchance. Vérifie l’aperçu puis appuie sur Envoyer dans le fil 18+.')
         }
       }catch(error:any){
         const message=error?.message||'Impossible de lire l’image reçue depuis Perchance.'
@@ -198,7 +193,7 @@ export default function IndividualPage() {
     }
     window.addEventListener('message',receivePerchanceImage)
     return()=>window.removeEventListener('message',receivePerchanceImage)
-  },[perchanceTargetId,perchanceSendBusy])
+  },[perchanceSendBusy])
 
   async function loadFeed(){
     const {data:{user}}=await supabase.auth.getUser()
@@ -373,24 +368,17 @@ export default function IndividualPage() {
               </form>}
               {(perchanceVerification?.admin_bypass||perchanceVerification?.verified)&&<div style={{margin:'18px 0',padding:16,borderRadius:12,border:'1px solid rgba(124,58,237,.35)',display:'grid',gap:10}}>
                 <h3 style={{margin:0}}>✨ Générer avec Perchance</h3>
-                <p style={{margin:0,fontSize:13}}>Ouvre le générateur dans une fenêtre séparée. Après la génération, clique sur 🚀 sous l’image dans Perchance : elle sera transférée ici. Les images envoyées dans les discussions passent toujours par la modération obligatoire.</p>
+                <p style={{margin:0,fontSize:13}}>Ouvre le générateur dans une fenêtre séparée. Après la génération, clique sur 🚀 sous l’image dans Perchance : elle sera envoyée directement dans la file de modération du fil 18+. Elle ne sera publiée qu’après validation d’un modérateur.</p>
                 <button type="button" onClick={openPerchancePopup} style={{padding:'13px 18px',border:0,borderRadius:12,background:'#6d28d9',color:'#fff',fontWeight:800,cursor:'pointer'}}>🚀 Ouvrir Perchance</button>
                 <div style={{fontSize:12,opacity:.85}}>Statut : {perchanceTransferStatus||'En attente de l’ouverture de Perchance.'}</div>
                 {perchanceLibraryImages.length>0&&<div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(120px,1fr))',gap:9}}>{perchanceLibraryImages.map((item:any,index:number)=>{const src=item.dataUrl||item.imageDataUrl||item.url;return src?<div key={item.id||index}><img src={src} alt={'Image Perchance '+(index+1)} style={{width:'100%',height:150,objectFit:'contain',borderRadius:8}}/><small>{item.prompt||'Image '+(index+1)}{item.seed?' · seed '+item.seed:''}</small></div>:null})}</div>}
-                <h3 style={{margin:'8px 0 0'}}>📨 Envoyer une image Perchance dans une discussion</h3>
-                <p style={{margin:0,fontSize:13}}>Le générateur intégré peut transmettre une image ici avec le bouton Weshbien2 sous l’image. Tu choisis la discussion sur cette page. Si tu actives l’envoi automatique dans Perchance, les images reçues sont envoyées à ce destinataire après la modération obligatoire. Tu peux aussi importer manuellement une image en secours.</p>
+                <h3 style={{margin:'8px 0 0'}}>🖼️ Envoyer une image dans le fil 18+</h3>
+                <p style={{margin:0,fontSize:13}}>Les images reçues de Perchance ou importées ici sont envoyées à la modération. Un modérateur doit les approuver avant leur publication dans le fil 18+. Aucune discussion privée n’est utilisée.</p>
                 <label style={{display:'grid',gap:6}}>Image créée
                   <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={e=>setPerchanceImage(e.target.files?.[0]||null)} disabled={perchanceSendBusy}/>
                 </label>
                 {perchanceImage&&<div style={{display:'grid',gap:8,padding:12,border:'1px solid rgba(124,58,237,.35)',borderRadius:12}}><b>✓ Image reçue de Perchance</b>{perchancePreviewUrl&&<img src={perchancePreviewUrl} alt="Aperçu de l’image reçue depuis Perchance" style={{display:'block',width:'100%',maxWidth:420,maxHeight:420,objectFit:'contain',borderRadius:10,background:'#111'}}/>}<small>{perchanceImage.name} · {(perchanceImage.size/1024/1024).toFixed(2)} Mo</small></div>}
-                <button type="button" onClick={()=>void loadPerchanceTransferTargets()} disabled={perchanceTargetsLoading||perchanceSendBusy} style={{padding:10,borderRadius:10}}> {perchanceTargetsLoading?'Chargement…':'Charger mes discussions'} </button>
-                {perchanceTargets.length>0&&<label style={{display:'grid',gap:6}}>Discussion de destination
-                  <select value={perchanceTargetId} onChange={e=>setPerchanceTargetId(e.target.value)} style={{padding:11,borderRadius:10,background:'transparent',color:'inherit',border:'1px solid #8888'}}>
-                    <option value="">Sélectionner un membre…</option>
-                    {perchanceTargets.map(target=><option key={target.id} value={target.id}>{target.display_name||target.username||'Membre'}{target.username?' (@'+target.username+')':''}</option>)}
-                  </select>
-                </label>}
-                <button type="button" onClick={()=>void sendPerchanceImage()} disabled={!perchanceImage||!perchanceTargetId||perchanceSendBusy} style={{padding:'12px 16px',border:0,borderRadius:12,background:'#6d28d9',color:'#fff',fontWeight:800}}>{perchanceSendBusy?'Envoi…':'Envoyer dans la discussion'}</button>
+                <button type="button" onClick={()=>void sendPerchanceImage()} disabled={!perchanceImage||perchanceSendBusy} style={{padding:'12px 16px',border:0,borderRadius:12,background:'#6d28d9',color:'#fff',fontWeight:800}}>{perchanceSendBusy?'Envoi à la modération…':'Envoyer dans le fil 18+'}</button>
                 {perchanceTransferStatus&&<p role="status" style={{margin:0,fontSize:13}}>{perchanceTransferStatus}</p>}
               </div>}
               {verificationStatus&&<p role="status" style={{fontSize:13}}>{verificationStatus}</p>}
