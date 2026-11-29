@@ -39,6 +39,7 @@ export default function IndividualPage() {
   const [perchanceLibraryImages,setPerchanceLibraryImages]=useState<any[]>([])
   const [perchanceBusy,setPerchanceBusy]=useState(false)
   const perchanceWindowRef=useRef<Window|null>(null)
+  const processedPerchanceRequestsRef=useRef<Set<string>>(new Set())
 
   function openPerchancePopup(){
     const popup=window.open('https://perchance.org/natsevknzt?weshbien2=1','weshbien2-perchance','popup,width=1100,height=850')
@@ -60,7 +61,7 @@ export default function IndividualPage() {
     setPerchanceVerification(payload)
   }
 
-  async function sendPerchanceImage(fileOverride?:File,automatic=false,sourceWindow:Window|null=null,requestId?:string){
+  async function sendPerchanceImage(fileOverride?:File,automatic=false,sourceWindow:Window|null=null,requestId?:string,targetOrigin?:string){
     const imageToSend=fileOverride||perchanceImage
     if(!imageToSend||perchanceSendBusy)return
     if(!isAllowedCommunityImage(imageToSend)){setPerchanceTransferStatus('Image JPG, PNG, WEBP ou GIF de 8 Mo maximum.');return}
@@ -78,7 +79,7 @@ export default function IndividualPage() {
       const response=await fetch('/api/image-moderation',{
         method:'POST',
         headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token},
-        body:JSON.stringify({image,purpose:'individual_post',source:'perchance'})
+        body:JSON.stringify({image,purpose:'individual_post',source:'perchance',request_id:requestId})
       })
       const result=await response.json().catch(()=>null)
       if(!response.ok)throw new Error(result?.message||result?.error||'La modération a refusé le transfert.')
@@ -86,11 +87,11 @@ export default function IndividualPage() {
       setPerchanceImage(null)
       const message='Image reçue et envoyée à la modération. Elle apparaîtra dans le fil 18+ uniquement après validation.'
       setPerchanceTransferStatus(message)
-      replyToPerchance(sourceWindow||perchanceWindowRef.current||null,'pending_review',message,requestId)
+      replyToPerchance(sourceWindow||perchanceWindowRef.current||null,'pending_review',message,requestId,targetOrigin)
     }catch(error:any){
       const message=error?.message||'Le transfert a échoué.'
       setPerchanceTransferStatus(message)
-      replyToPerchance(sourceWindow||perchanceWindowRef.current||null,'rejected',message,requestId)
+      replyToPerchance(sourceWindow||perchanceWindowRef.current||null,'rejected',message,requestId,targetOrigin)
     }finally{setPerchanceSendBusy(false)}
   }
 
@@ -150,8 +151,11 @@ export default function IndividualPage() {
     const receivePerchanceImage=async(event:MessageEvent)=>{
       const hostname=(()=>{try{return new URL(event.origin).hostname}catch{return ''}})()
       const validPerchanceOrigin=hostname==='perchance.org'||hostname.endsWith('.perchance.org')
+      const query=new URLSearchParams(window.location.search)
+      const openedByPerchance=query.get('perchance')==='1'
       const fromStandalonePerchance=event.source===perchanceWindowRef.current
-      if(!validPerchanceOrigin||!fromStandalonePerchance)return
+      const fromPerchanceOpener=openedByPerchance&&event.source===window.opener
+      if(!validPerchanceOrigin||(!fromStandalonePerchance&&!fromPerchanceOpener))return
       const perchanceEventType=event.data?.type
       if(perchanceEventType==='weshbien2:perchance-ready'||perchanceEventType==='ready'){setPerchanceReady(true);setPerchanceTransferStatus('✓ Générateur Perchance connecté à Weshbien2.');return}
       if(perchanceEventType==='weshbien2:perchance-images'||perchanceEventType==='images'){
@@ -162,6 +166,11 @@ export default function IndividualPage() {
       if(perchanceEventType==='weshbien2:perchance-generated'||perchanceEventType==='generated'){setPerchanceBusy(false);setPerchanceTransferStatus(event.data.message||'Génération terminée dans Perchance.');return}
       if(perchanceEventType==='weshbien2:perchance-generating'||perchanceEventType==='generating'){setPerchanceTransferStatus('⏳ Perchance génère les images…');return}
       const payload=parsePerchanceImageMessage(event.data)
+      const requestId=typeof event.data?.requestId==='string'?event.data.requestId:(query.get('requestId')||undefined)
+      if(requestId&&processedPerchanceRequestsRef.current.has(requestId)){
+        replyToPerchance(event.source as Window,'pending_review','Cette demande a déjà été reçue par Weshbien2.',requestId,event.origin)
+        return
+      }
       if(!payload){
         if(perchanceEventType==='weshbien2:perchance-image'||perchanceEventType==='image'){
           setPerchanceTransferStatus('Image reçue invalide ou trop volumineuse.')
@@ -176,19 +185,21 @@ export default function IndividualPage() {
         const extension=blob.type==='image/jpeg'?'jpg':blob.type.split('/')[1]
         const file=new File([blob],'perchance-'+Date.now()+'.'+extension,{type:blob.type})
         if(!isAllowedCommunityImage(file))throw new Error('Image non acceptée : JPG, PNG, WEBP ou GIF, 8 Mo maximum.')
+        if(requestId)processedPerchanceRequestsRef.current.add(requestId)
         setPerchanceImage(file)
-        // Accuser réception de chaque image, notamment celles renvoyées depuis Perchance ouvert seul.
-        replyToPerchance(event.source as Window,'received','Image reçue par Weshbien2.',event.data?.requestId,event.origin)
-        if(payload.autoSend){
+        // Accuser réception de chaque image, notamment celles envoyées vers /individual.
+        replyToPerchance(event.source as Window,'received','Image reçue par Weshbien2.',requestId,event.origin)
+        if(payload.autoSend||openedByPerchance){
           if(perchanceSendBusy){setPerchanceTransferStatus('Image reçue, mais un autre envoi est déjà en cours. Tu peux la renvoyer manuellement.')}
-          else void sendPerchanceImage(file,true,event.source as Window,event.data?.requestId)
+          else void sendPerchanceImage(file,true,event.source as Window,requestId,event.origin)
         }else{
           setPerchanceTransferStatus('Image reçue depuis Perchance. Vérifie l’aperçu puis appuie sur Envoyer dans le fil 18+.')
         }
       }catch(error:any){
         const message=error?.message||'Impossible de lire l’image reçue depuis Perchance.'
         setPerchanceTransferStatus(message)
-        replyToPerchance(event.source as Window,'rejected',message,event.data?.requestId,event.origin)
+        if(requestId)processedPerchanceRequestsRef.current.delete(requestId)
+        replyToPerchance(event.source as Window,'rejected',message,requestId,event.origin)
       }
     }
     window.addEventListener('message',receivePerchanceImage)
