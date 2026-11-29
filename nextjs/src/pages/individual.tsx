@@ -38,7 +38,6 @@ export default function IndividualPage() {
   const [perchanceTargetsLoading,setPerchanceTargetsLoading]=useState(false)
   const [perchanceSendBusy,setPerchanceSendBusy]=useState(false)
   const [perchanceTransferStatus,setPerchanceTransferStatus]=useState('')
-  const perchanceFrameRef=useRef<HTMLIFrameElement|null>(null)
   const perchanceWindowRef=useRef<Window|null>(null)
 
   function openPerchanceGenerator(){
