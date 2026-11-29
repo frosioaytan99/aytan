@@ -215,7 +215,7 @@ export default function ProfilePage() {
   const {data:{session}}=await supabase.auth.getSession()
   const response=await fetch('/api/couple-request',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+(session?.access_token||'')},body:JSON.stringify({action:'request',recipient_id:uid})})
   const result=await response.json().catch(()=>({}))
-  setStatus(response.ok?'Demande envoyée ! La personne recevra une notification pour accepter ou refuser.':result.error==='request_exists'?'Une demande est déjà en attente.':result.error==='already_couple'?'Vous êtes déjà en couple.':'Impossible d’envoyer la demande.')
+  setStatus(response.ok?'Demande envoyée ! La personne recevra une notification pour accepter ou refuser.':result.error==='request_exists'?'Une demande est déjà en attente.':result.error==='already_couple'?'Vous êtes déjà en couple.':result.error==='notification_failed'||result.error==='notification_check_failed'?'La demande est enregistrée, mais la notification n’a pas été envoyée. Appuie à nouveau pour réessayer.':'Impossible d’envoyer la demande.')
   setCoupleStatus(response.ok?'pending':coupleStatus);setFriendBusy(false)
  }
  async function cancelCouple(){
