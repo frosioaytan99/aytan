@@ -72,6 +72,11 @@ export default function ProfilePage() {
    const {data:publicFriendCount,error:friendCountError}=await supabase.rpc('get_public_friend_count',{target_profile:target})
    if(!cancelled)setFriendCount(friendCountError?0:Number(publicFriendCount)||0)
    const {data:{session}}=await supabase.auth.getSession()
+   if(target!==user.id&&session?.access_token){
+    const coupleResponse=await fetch('/api/couple-request',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token},body:JSON.stringify({action:'status',recipient_id:target}),cache:'no-store'})
+    const couplePayload=await coupleResponse.json().catch(()=>({}))
+    if(!cancelled)setCoupleStatus(coupleResponse.ok?couplePayload.status||'':'')
+   }else if(!cancelled)setCoupleStatus('')
    if(session?.access_token){const roleResponse=await fetch('/api/member-role?user_id='+encodeURIComponent(target),{headers:{Authorization:'Bearer '+session.access_token},cache:'no-store'});const rolePayload=await roleResponse.json().catch(()=>null);setProfileRole(roleResponse.ok&&['admin','moderator'].includes(rolePayload?.role)?rolePayload.role:'member')}else setProfileRole('member')
    const {data,error}=await supabase.from('profiles').select('id,display_name,username,bio,interests,avatar_url,is_private,age,city,favorite_music,hobbies,gender,gallery_urls,last_seen_at').eq('id',target).maybeSingle()
    const {data:earned}=await supabase.from('user_badges').select('badge_id,badges(id,name,description,emoji)').eq('user_id',target)
@@ -224,6 +229,17 @@ export default function ProfilePage() {
   else setStatus(result.error==='pending_request_not_found'?'Aucune demande en attente à annuler.':'Impossible d’annuler la demande.')
   setFriendBusy(false)
  }
+ async function endCouple(){
+  if(!currentUser||!uid||friendBusy||coupleStatus!=='accepted')return
+  if(!window.confirm('Mettre fin à votre relation ? Cette action sera définitive.'))return
+  setFriendBusy(true);setStatus('')
+  const {data:{session}}=await supabase.auth.getSession()
+  const response=await fetch('/api/couple-request',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+(session?.access_token||'')},body:JSON.stringify({action:'end',recipient_id:uid})})
+  const result=await response.json().catch(()=>({}))
+  if(response.ok){setCoupleStatus('');setStatus('La relation a pris fin.')}
+  else setStatus(result.error==='relationship_not_found'?'Aucune relation active trouvée.':'Impossible de mettre fin à la relation.')
+  setFriendBusy(false)
+ }
  async function toggleBlock(){
   if(!currentUser||!uid||friendBusy)return
   const action=blocked?'débloquer':'bloquer'
@@ -293,7 +309,9 @@ export default function ProfilePage() {
     <div className="card profile-form profile-public-card">
      <div className="profile-cover"></div>
      <div className="profile-identity"><MemberAvatar userId={profile.id} name={profile.display_name||profile.username} avatarUrl={profile.avatar_url} className="avatar large profile-avatar-preview"/><div className="profile-identity-copy"><h2>{profile.display_name||profile.username||'Membre'}</h2><p>@{profile.username||'membre'}</p>{profileBadges.length>0&&<div style={{display:'flex',flexWrap:'wrap',gap:6,margin:'8px 0'}}>{profileBadges.map((b:any)=><span key={b.id} title={b.description}>{b.emoji} {b.name}</span>)}</div>}{profileRole!=='member'&&<span style={{display:'inline-flex',alignItems:'center',gap:5,margin:'3px 0 7px',padding:'4px 9px',borderRadius:999,background:profileRole==='admin'?'#fef3c7':'#dbeafe',color:profileRole==='admin'?'#92400e':'#1e40af',fontWeight:800,fontSize:12}}>{profileRole==='admin'?'🛡️ Administrateur':'🔧 Modérateur'}</span>}<small>{followerCount} abonné{followerCount>1?'s':''}</small><small>👁 {profileViews} vue{profileViews>1?"s":""}</small><small>✨ Compatibilité estimée : {compatibility===null?'à compléter':compatibility+'%'}</small><small>♡ {friendCount} ami{friendCount>1?"s":""}</small></div><div className="profile-identity-actions"><button type="button" className="profile-follow-button" disabled={friendBusy||blocked} onClick={toggleFollow}>{following?'✓ Abonné':'＋ Suivre'}</button>{!blocked&&friendRequest?.status==='accepted'?<Link className="profile-add-friend-button" href={'/conversation?with='+profile.id}>Message</Link>:!blocked&&friendRequest?.status==='pending'&&friendRequest.sender_id===currentUser?<button type="button" className="profile-add-friend-button" disabled>Demande envoyée ✓</button>:!blocked&&friendRequest?.status==='pending'?<div className="friend-actions profile-friend-actions"><button type="button" disabled={friendBusy} onClick={()=>answerFriendRequest('accepted')}>Accepter</button><button type="button" className="friend-secondary" disabled={friendBusy} onClick={()=>answerFriendRequest('declined')}>Refuser</button></div>:!blocked&&friendRequest?.status==='declined'?<span className="profile-friend-status">Demande refusée</span>:!blocked?<button type="button" className="profile-add-friend-button" disabled={friendBusy} onClick={sendFriendRequest}>＋ Ajouter en ami</button>:null}</div></div>
-     {!blocked&&<button type="button" className="profile-add-friend-button" disabled={friendBusy} onClick={coupleStatus==='pending'?cancelCouple:requestCouple}>{coupleStatus==='pending'?'Annuler ma demande ✕':'💞 Proposer d’être en couple'}</button>}
+     {!blocked&&coupleStatus==='accepted'&&<div className="profile-friend-status" role="status">💞 Vous êtes en couple <button type="button" className="friend-secondary" disabled={friendBusy} onClick={endCouple}>Mettre fin à la relation</button></div>}
+     {!blocked&&coupleStatus==='incoming'&&<Link className="profile-add-friend-button" href="/notifications">💞 Répondre à sa demande</Link>}
+     {!blocked&&coupleStatus!=='accepted'&&coupleStatus!=='incoming'&&<button type="button" className="profile-add-friend-button" disabled={friendBusy} onClick={coupleStatus==='pending'?cancelCouple:requestCouple}>{coupleStatus==='pending'?'Annuler ma demande ✕':'💞 Proposer d’être en couple'}</button>}
      {!blocked&&<Link className="profile-add-friend-button" href={'/ask-question?to='+encodeURIComponent(profile.id)}>❓ Poser une question</Link>}
      <div className="profile-public-tabs" role="tablist" aria-label="Sections du profil"><button type="button" role="tab" aria-selected={activeProfileTab==='about'} className={activeProfileTab==='about'?'active':''} onClick={()=>setActiveProfileTab('about')}>À propos</button><button type="button" role="tab" aria-selected={activeProfileTab==='photos'} className={activeProfileTab==='photos'?'active':''} onClick={()=>setActiveProfileTab('photos')}>Photos ({profilePhotoUrls.length})</button></div>
      {activeProfileTab==='about'&&<section id="profile-about" className="profile-about-section"><h3>À propos</h3><p>{profile.bio||'Ce membre n’a pas encore ajouté de présentation.'}</p><div className="profile-details-grid">{profile.age&&<p><strong>Âge</strong><span>{profile.age} ans</span></p>}{profile.gender&&<p><strong>Genre</strong><span>{profile.gender}</span></p>}{profile.city&&<p><strong>Ville</strong><span>{profile.city}</span></p>}{profile.interests&&<p><strong>Centres d’intérêt</strong><span>{profile.interests}</span></p>}{profile.hobbies&&<p><strong>Loisirs et passions</strong><span>{profile.hobbies}</span></p>}{profile.favorite_music&&<p><strong>Musique préférée</strong><span>{profile.favorite_music}</span></p>}</div>{profile.last_seen_at&&<p className="profile-last-seen"><strong>Dernière connexion :</strong> {new Date(profile.last_seen_at).toLocaleString('fr-FR',{dateStyle:'medium',timeStyle:'short'})}</p>}</section>}
