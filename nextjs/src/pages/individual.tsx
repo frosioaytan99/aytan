@@ -163,16 +163,17 @@ export default function IndividualPage() {
       if(!validPerchanceOrigin||event.source!==perchanceFrameRef.current?.contentWindow)return
       if(perchanceOriginRef.current&&event.origin!==perchanceOriginRef.current)return
       if(!perchanceOriginRef.current)perchanceOriginRef.current=event.origin
-      if(event.data?.type==='weshbien2:perchance-ready'){setPerchanceReady(true);setPerchanceTransferStatus('✓ Générateur Perchance connecté à Weshbien2.');return}
-      if(event.data?.type==='weshbien2:perchance-images'){
+      const perchanceEventType=event.data?.type
+      if(perchanceEventType==='weshbien2:perchance-ready'||perchanceEventType==='ready'){setPerchanceReady(true);setPerchanceTransferStatus('✓ Générateur Perchance connecté à Weshbien2.');return}
+      if(perchanceEventType==='weshbien2:perchance-images'||perchanceEventType==='images'){
         const images=Array.isArray(event.data.images)?event.data.images:[]
         setPerchanceLibraryImages(images);setPerchanceBusy(false)
         setPerchanceTransferStatus(images.length?images.length+' image(s) récupérée(s) depuis Perchance.':'Aucune image enregistrée dans Perchance.');return
       }
-      if(event.data?.type==='weshbien2:perchance-generated'){setPerchanceBusy(false);setPerchanceTransferStatus(event.data.message||'Génération terminée dans Perchance.');return}
-      if(event.data?.type==='weshbien2:perchance-generating'){setPerchanceTransferStatus('⏳ Perchance génère les images…');return}
+      if(perchanceEventType==='weshbien2:perchance-generated'||perchanceEventType==='generated'){setPerchanceBusy(false);setPerchanceTransferStatus(event.data.message||'Génération terminée dans Perchance.');return}
+      if(perchanceEventType==='weshbien2:perchance-generating'||perchanceEventType==='generating'){setPerchanceTransferStatus('⏳ Perchance génère les images…');return}
       const payload=parsePerchanceImageMessage(event.data)
-      if(!payload){if(event.data?.type==='weshbien2:perchance-image')setPerchanceTransferStatus('Image reçue invalide ou trop volumineuse.');return}
+      if(!payload){if(perchanceEventType==='weshbien2:perchance-image'||perchanceEventType==='image')setPerchanceTransferStatus('Image reçue invalide ou trop volumineuse.');return}
       try{
         const response=await fetch(payload.imageDataUrl)
         if(!response.ok)throw new Error('Lecture de l’image reçue impossible.')
