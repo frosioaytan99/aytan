@@ -43,8 +43,10 @@ export default function AnimatedBackground() {
     const lowCpu = Number(navigator.hardwareConcurrency || 8) <= 4
     const smallScreen = window.matchMedia('(max-width: 700px)').matches
     // Éviter les vidéos 4K en arrière-plan sur les appareils modestes ou les réseaux limités.
-    setVideoEnabled(!reduced && !saveData && !slowNetwork && !smallScreen && !lowMemory && !lowCpu)
-    return () => { window.removeEventListener('weshbien:wallpaper-change', apply); observer.disconnect() }
+    const constrained = reduced || saveData || slowNetwork || smallScreen || lowMemory || lowCpu
+    document.documentElement.dataset.performanceMode = constrained ? 'low' : 'full'
+    setVideoEnabled(!constrained)
+    return () => { window.removeEventListener('weshbien:wallpaper-change', apply); observer.disconnect(); delete document.documentElement.dataset.performanceMode }
   }, [])
 
   const videoGroup = videoByTheme[wallpaper] || ''
@@ -61,6 +63,12 @@ export default function AnimatedBackground() {
       </video>}
       <style jsx global>{`
         html, body, #__next { min-height: 100%; }
+        html[data-performance-mode="low"] body::before,
+        html[data-performance-mode="low"] body::after {
+          animation: none !important;
+          filter: none !important;
+          will-change: auto !important;
+        }
         body {
           position: relative; isolation: isolate;
           background: transparent !important;
