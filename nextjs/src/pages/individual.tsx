@@ -63,9 +63,9 @@ export default function IndividualPage() {
     setPerchanceBusy(true);setPerchanceTransferStatus('Demande de génération envoyée à Perchance…')
     sendPerchanceCommand('weshbien2:generate',{description:perchanceDescription.trim(),negative:perchanceNegative,artStyle:perchanceArtStyle,shape:perchanceShape,numImages:perchanceNumImages,autoSend:false})
   }
-  function replyToPerchance(target:Window|null,status:string,message:string){
+  function replyToPerchance(target:Window|null,status:string,message:string,requestId?:string,targetOrigin?:string){
     if(!target)return
-    target.postMessage({type:'weshbien2:perchance-ack',status,message},perchanceOriginRef.current||'*')
+    target.postMessage({type:'weshbien2:perchance-ack',ok:status!=='rejected',status,message,requestId},targetOrigin||perchanceOriginRef.current||'*')
   }
 
   async function loadPerchanceStatus(){
@@ -160,9 +160,13 @@ export default function IndividualPage() {
     const receivePerchanceImage=async(event:MessageEvent)=>{
       const hostname=(()=>{try{return new URL(event.origin).hostname}catch{return ''}})()
       const validPerchanceOrigin=hostname==='perchance.org'||hostname.endsWith('.perchance.org')
-      if(!validPerchanceOrigin||event.source!==perchanceFrameRef.current?.contentWindow)return
-      if(perchanceOriginRef.current&&event.origin!==perchanceOriginRef.current)return
-      if(!perchanceOriginRef.current)perchanceOriginRef.current=event.origin
+      const fromEmbeddedFrame=event.source===perchanceFrameRef.current?.contentWindow
+      const fromStandalonePerchance=!!window.opener&&event.source===window.opener
+      if(!validPerchanceOrigin||(!fromEmbeddedFrame&&!fromStandalonePerchance))return
+      if(fromEmbeddedFrame){
+        if(perchanceOriginRef.current&&event.origin!==perchanceOriginRef.current)return
+        if(!perchanceOriginRef.current)perchanceOriginRef.current=event.origin
+      }
       const perchanceEventType=event.data?.type
       if(perchanceEventType==='weshbien2:perchance-ready'||perchanceEventType==='ready'){setPerchanceReady(true);setPerchanceTransferStatus('✓ Générateur Perchance connecté à Weshbien2.');return}
       if(perchanceEventType==='weshbien2:perchance-images'||perchanceEventType==='images'){
@@ -173,7 +177,13 @@ export default function IndividualPage() {
       if(perchanceEventType==='weshbien2:perchance-generated'||perchanceEventType==='generated'){setPerchanceBusy(false);setPerchanceTransferStatus(event.data.message||'Génération terminée dans Perchance.');return}
       if(perchanceEventType==='weshbien2:perchance-generating'||perchanceEventType==='generating'){setPerchanceTransferStatus('⏳ Perchance génère les images…');return}
       const payload=parsePerchanceImageMessage(event.data)
-      if(!payload){if(perchanceEventType==='weshbien2:perchance-image'||perchanceEventType==='image')setPerchanceTransferStatus('Image reçue invalide ou trop volumineuse.');return}
+      if(!payload){
+        if(perchanceEventType==='weshbien2:perchance-image'||perchanceEventType==='image'){
+          setPerchanceTransferStatus('Image reçue invalide ou trop volumineuse.')
+          replyToPerchance(event.source as Window,'rejected','Image invalide ou trop volumineuse.',event.data?.requestId,event.origin)
+        }
+        return
+      }
       try{
         const response=await fetch(payload.imageDataUrl)
         if(!response.ok)throw new Error('Lecture de l’image reçue impossible.')
@@ -182,16 +192,19 @@ export default function IndividualPage() {
         const file=new File([blob],'perchance-'+Date.now()+'.'+extension,{type:blob.type})
         if(!isAllowedCommunityImage(file))throw new Error('Image non acceptée : JPG, PNG, WEBP ou GIF, 8 Mo maximum.')
         setPerchanceImage(file)
-        if(payload.autoSend){
-          if(!perchanceTargetId){setPerchanceTransferStatus('Image reçue. Choisis d’abord une discussion sur Weshbien2 pour autoriser l’envoi automatique.');replyToPerchance(event.source as Window,'needs-recipient','Image reçue. Choisis une discussion sur Weshbien2 avant l’envoi.')}
-          else if(perchanceSendBusy){setPerchanceTransferStatus('Image reçue, mais un autre envoi est déjà en cours. Tu peux la renvoyer manuellement.');replyToPerchance(event.source as Window,'received','Image reçue, un autre envoi est en cours.')}
+        // Accuser réception de chaque image, notamment celles renvoyées depuis Perchance ouvert seul.
+        replyToPerchance(event.source as Window,'received','Image reçue par Weshbien2.',event.data?.requestId,event.origin)
+        if(payload.autoSend&&fromEmbeddedFrame){
+          if(!perchanceTargetId){setPerchanceTransferStatus('Image reçue. Choisis d’abord une discussion sur Weshbien2 pour autoriser l’envoi automatique.')}
+          else if(perchanceSendBusy){setPerchanceTransferStatus('Image reçue, mais un autre envoi est déjà en cours. Tu peux la renvoyer manuellement.')}
           else void sendPerchanceImage(file,true,event.source as Window)
         }else{
           setPerchanceTransferStatus('Image reçue depuis Perchance. Vérifie le destinataire puis appuie sur Envoyer.')
-          replyToPerchance(event.source as Window,'received','Image reçue par Weshbien2. Confirme le destinataire et l’envoi ici.')
         }
       }catch(error:any){
-        setPerchanceTransferStatus(error?.message||'Impossible de lire l’image reçue depuis Perchance.')
+        const message=error?.message||'Impossible de lire l’image reçue depuis Perchance.'
+        setPerchanceTransferStatus(message)
+        replyToPerchance(event.source as Window,'rejected',message,event.data?.requestId,event.origin)
       }
     }
     window.addEventListener('message',receivePerchanceImage)
