@@ -24,6 +24,29 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (rateAllowed === null) return res.status(503).json({ error: 'rate_limit_check_unavailable' })
     if (!rateAllowed) return res.status(429).json({ error: 'rate_limit_exceeded', retry_after_seconds: 60 })
     const action = req.body?.action
+    if (action === 'status') {
+      const recipient = String(req.body?.recipient_id || '')
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(recipient) || recipient === uid) return res.status(400).json({ error: 'invalid_recipient' })
+      const { data: row, error } = await db.from('couple_requests').select('id,sender_id,recipient_id,status').or('and(sender_id.eq.'+uid+',recipient_id.eq.'+recipient+'),and(sender_id.eq.'+recipient+',recipient_id.eq.'+uid+')').order('created_at', { ascending: false }).limit(1).maybeSingle()
+      if (error) return res.status(503).json({ error: 'status_check_failed' })
+      if (!row) return res.status(200).json({ status: 'none' })
+      if (row.status === 'accepted') return res.status(200).json({ status: 'accepted', request_id: row.id })
+      if (row.status === 'pending') return res.status(200).json({ status: row.sender_id === uid ? 'pending' : 'incoming', request_id: row.id })
+      return res.status(200).json({ status: 'none' })
+    }
+    if (action === 'end') {
+      const recipient = String(req.body?.recipient_id || '')
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(recipient) || recipient === uid) return res.status(400).json({ error: 'invalid_recipient' })
+      const { data: relationship, error: findError } = await db.from('couple_requests').select('id,sender_id,recipient_id').eq('status', 'accepted').or('and(sender_id.eq.'+uid+',recipient_id.eq.'+recipient+'),and(sender_id.eq.'+recipient+',recipient_id.eq.'+uid+')').limit(1).maybeSingle()
+      if (findError) return res.status(503).json({ error: 'relationship_check_failed' })
+      if (!relationship) return res.status(404).json({ error: 'relationship_not_found' })
+      const { error: deleteError } = await db.from('couple_requests').delete().eq('id', relationship.id).eq('status', 'accepted')
+      if (deleteError) return res.status(503).json({ error: 'end_failed' })
+      const { data: profile } = await db.from('profiles').select('display_name,username').eq('id', uid).maybeSingle()
+      const name = profile?.display_name || profile?.username || 'Un membre'
+      await db.from('notifications').insert({ user_id: recipient, actor_id: uid, type: 'couple_ended', title: 'Fin de votre relation', body: name+' a mis fin à votre relation.', link: '/profile?id='+uid })
+      return res.status(200).json({ ok: true, status: 'ended' })
+    }
     if (action === 'request') {
       const recipient = String(req.body?.recipient_id || '')
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(recipient) || recipient === uid) return res.status(400).json({ error: 'invalid_recipient' })
