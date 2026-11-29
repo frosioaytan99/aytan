@@ -2,7 +2,7 @@ import type { NextApiRequest, NextApiResponse } from 'next'
 import { createClient } from '@supabase/supabase-js'
 import { consumeApiRateLimit } from '../../lib/rateLimit'
 import sharp from 'sharp'
-import { createHash, timingSafeEqual } from 'crypto'
+import { createHash, randomUUID, timingSafeEqual } from 'crypto'
 
 export const config = {
   api: { bodyParser: { sizeLimit: '12mb' } },
@@ -129,10 +129,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const rateAllowed = await consumeApiRateLimit(adminDb, 'image-moderation:' + userId, 6, 60)
     if (rateAllowed === null) return res.status(503).json({ error: 'rate_limit_check_unavailable' })
     if (!rateAllowed) return res.status(429).json({ error: 'rate_limit_exceeded', retry_after_seconds: 60 })
-    const purpose = req.body?.purpose === 'private_message' ? 'private_message' : null
+    const purpose = req.body?.purpose === 'private_message' ? 'private_message' : req.body?.purpose === 'individual_post' ? 'individual_post' : null
     const recipientId = typeof req.body?.recipient_id === 'string' ? req.body.recipient_id.trim() : ''
-    if (isPerchanceUpload && purpose !== 'private_message') return res.status(400).json({ error: 'invalid_perchance_transfer_purpose' })
+    if (isPerchanceUpload && purpose !== 'private_message' && purpose !== 'individual_post') return res.status(400).json({ error: 'invalid_perchance_transfer_purpose' })
+    if (purpose === 'individual_post' && !isPerchanceUpload) return res.status(400).json({ error: 'invalid_individual_post_source' })
     let uploadContext: Record<string, any> = {}
+    if (purpose === 'individual_post') uploadContext = { purpose, individual_post_id: randomUUID() }
     if (purpose === 'private_message') {
       if (!UUID_RE.test(recipientId) || recipientId === userId) return res.status(400).json({ error: 'invalid_message_recipient' })
       const { data: friendship, error: friendshipError } = await adminDb.from('friend_requests')
@@ -164,7 +166,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const path = `${userId}/image-${Date.now()}-${Math.random().toString(36).slice(2, 9)}.${ext}`
       const { error: uploadError } = await adminDb.storage.from('community-private').upload(path, bytes, { contentType: mime, upsert: false })
       if (uploadError) return res.status(500).json({ error: 'image_evidence_storage_failed' })
-      const { error: logError } = await adminDb.from('ai_moderation_logs').insert({
+      const { data: moderationLog, error: logError } = await adminDb.from('ai_moderation_logs').insert({
         user_id: userId,
         content: isAdmin ? '[Photo envoyée par un administrateur sans vérification IA]' : '[Photo envoyée avec autorisation de contournement IA]',
         image_path: path,
@@ -299,6 +301,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       allResults.push(...payload.results)
     }
 
+    const requiresManualReview = isPerchanceUpload && purpose === 'individual_post'
     const categories: Record<string, boolean> = {}
     const scores: Record<string, number> = {}
     let flagged = false
@@ -353,14 +356,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       user_id: userId,
       content: (blocked ? 'Image bloquée automatiquement. ' : 'Image signalée pour vérification. ') + moderationExplanation + (categoryNames.length ? ' Catégories techniques : ' + categoryNames.join(', ') + '.' : ''),
       image_path: path,
-      allowed: !blocked,
+      allowed: !blocked && !requiresManualReview,
       flagged: result.flagged === true,
       categories,
       category_scores: scores,
       decision: 'automatic',
       context: { ...uploadContext, visual_description: visualDescription, visual_description_error: visualDescriptionError },
-    })
-    if (logError) {
+    }).select('id').single()
+    if (logError || !moderationLog) {
       await adminDb.storage.from('community-private').remove([path])
       return res.status(500).json({ error: 'moderation_log_save_failed' })
     }
@@ -371,6 +374,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         message: 'Cette image a été bloquée par la modération automatique. ' + moderationExplanation + (categoryNames.length ? ' Catégories détectées : ' + categoryNames.join(', ') + '.' : ''),
         visual_description: visualDescription,
       })
+    }
+
+    if (requiresManualReview) {
+      return res.status(202).json({ ok: true, pending_review: true, moderation_log_id: moderationLog.id, image_url: 'private-media:' + path })
     }
 
     if (isPerchanceUpload && purpose === 'private_message') {
