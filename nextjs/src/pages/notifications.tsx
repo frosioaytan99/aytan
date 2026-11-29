@@ -51,7 +51,10 @@ export default function NotificationsPage(){
   const result=await response.json().catch(()=>({}))
   if(!response.ok){setError(result.error==='adults_only'?'Cette fonction est réservée aux membres majeurs.':result.error==='already_in_couple'?'Une des deux personnes est déjà en couple.':'Impossible de répondre à cette demande.');return}
   setRows(current=>current.filter(x=>x.id!==item.id))
-  setError(answer==='accepted'?'Vous êtes maintenant en couple 💞':'Demande refusée.')
+  if(answer==='accepted'){
+   setError('Vous êtes maintenant en couple 💞')
+   if(item.actor_id)await router.push('/profile?id='+encodeURIComponent(item.actor_id))
+  }else setError('Demande refusée.')
  }
  async function openNotice(item:Notice){
   if(!item.is_read){const {error}=await supabase.from('notifications').update({is_read:true}).eq('id',item.id);if(!error){setRows(v=>v.map(x=>x.id===item.id?{...x,is_read:true}:x));window.dispatchEvent(new Event('weshbien:notifications-read'))}else setError('Impossible de marquer cette notification comme lue.')}
