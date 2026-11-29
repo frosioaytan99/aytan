@@ -166,7 +166,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const path = `${userId}/image-${Date.now()}-${Math.random().toString(36).slice(2, 9)}.${ext}`
       const { error: uploadError } = await adminDb.storage.from('community-private').upload(path, bytes, { contentType: mime, upsert: false })
       if (uploadError) return res.status(500).json({ error: 'image_evidence_storage_failed' })
-      const { data: moderationLog, error: logError } = await adminDb.from('ai_moderation_logs').insert({
+      const { error: logError } = await adminDb.from('ai_moderation_logs').insert({
         user_id: userId,
         content: isAdmin ? '[Photo envoyée par un administrateur sans vérification IA]' : '[Photo envoyée avec autorisation de contournement IA]',
         image_path: path,
@@ -352,7 +352,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     })
     if (uploadError) return res.status(500).json({ error: 'image_evidence_storage_failed' })
 
-    const { error: logError } = await adminDb.from('ai_moderation_logs').insert({
+    const { data: moderationLog, error: logError } = await adminDb.from('ai_moderation_logs').insert({
       user_id: userId,
       content: (blocked ? 'Image bloquée automatiquement. ' : 'Image signalée pour vérification. ') + moderationExplanation + (categoryNames.length ? ' Catégories techniques : ' + categoryNames.join(', ') + '.' : ''),
       image_path: path,
