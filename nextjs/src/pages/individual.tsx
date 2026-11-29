@@ -40,6 +40,9 @@ export default function IndividualPage() {
   const [perchanceBusy,setPerchanceBusy]=useState(false)
   const perchanceWindowRef=useRef<Window|null>(null)
   const processedPerchanceRequestsRef=useRef<Set<string>>(new Set())
+  const perchanceSubmittedRequestsRef=useRef<Set<string>>(new Set())
+  const acceptedRef=useRef(false)
+  const pendingPerchanceTransferRef=useRef<{file:File;sourceWindow:Window|null;requestId?:string;targetOrigin?:string}|null>(null)
 
   function openPerchancePopup(){
     const popup=window.open('https://perchance.org/natsevknzt?weshbien2=1','weshbien2-perchance','popup,width=1100,height=850')
@@ -85,6 +88,7 @@ export default function IndividualPage() {
       if(!response.ok)throw new Error(result?.message||result?.error||'La modération a refusé le transfert.')
       if(result?.pending_review!==true||typeof result?.moderation_log_id!=='string')throw new Error('Le serveur n’a pas confirmé la mise en attente de modération.')
       setPerchanceImage(null)
+      if(requestId)perchanceSubmittedRequestsRef.current.add(requestId)
       const message='Image reçue et envoyée à la modération. Elle apparaîtra dans le fil 18+ uniquement après validation.'
       setPerchanceTransferStatus(message)
       replyToPerchance(sourceWindow||perchanceWindowRef.current||null,'pending_review',message,requestId,targetOrigin)
@@ -169,7 +173,8 @@ export default function IndividualPage() {
       const payload=parsePerchanceImageMessage(event.data)
       const requestId=typeof event.data?.requestId==='string'?event.data.requestId:(query.get('requestId')||undefined)
       if(requestId&&processedPerchanceRequestsRef.current.has(requestId)){
-        replyToPerchance(event.source as Window,'pending_review','Cette demande a déjà été reçue par Weshbien2.',requestId,event.origin)
+        const alreadySubmitted=perchanceSubmittedRequestsRef.current.has(requestId)
+        replyToPerchance(event.source as Window,alreadySubmitted?'pending_review':'received',alreadySubmitted?'Cette demande est déjà en attente de modération.':'Image déjà reçue : accepte les conditions de l’espace 18+ pour reprendre le transfert.',requestId,event.origin)
         return
       }
       if(requestId)processedPerchanceRequestsRef.current.add(requestId)
@@ -191,7 +196,12 @@ export default function IndividualPage() {
         // Accuser réception de chaque image, notamment celles envoyées vers /individual.
         replyToPerchance(event.source as Window,'received','Image reçue par Weshbien2.',requestId,event.origin)
         if(payload.autoSend||openedByPerchance){
-          if(perchanceSendBusy){setPerchanceTransferStatus('Image reçue, mais un autre envoi est déjà en cours. Tu peux la renvoyer manuellement.')}
+          if(!acceptedRef.current){
+            pendingPerchanceTransferRef.current={file,sourceWindow:event.source as Window,requestId,targetOrigin:event.origin}
+            const message='Image reçue. Accepte les conditions de l’espace 18+ pour lancer automatiquement sa vérification et son envoi à la modération.'
+            setPerchanceTransferStatus(message)
+            replyToPerchance(event.source as Window,'received',message,requestId,event.origin)
+          }else if(perchanceSendBusy){setPerchanceTransferStatus('Image reçue, mais un autre envoi est déjà en cours. Tu peux la renvoyer manuellement.')}
           else void sendPerchanceImage(file,true,event.source as Window,requestId,event.origin)
         }else{
           setPerchanceTransferStatus('Image reçue depuis Perchance. Vérifie l’aperçu puis appuie sur Envoyer dans le fil 18+.')
@@ -247,7 +257,13 @@ export default function IndividualPage() {
   useEffect(()=>{if(accepted&&!adultRestricted)void loadFeed()},[accepted,adultRestricted])
 
   function acceptWarning(){
+    acceptedRef.current=true
     setAccepted(true)
+    const pending=pendingPerchanceTransferRef.current
+    if(pending){
+      pendingPerchanceTransferRef.current=null
+      void sendPerchanceImage(pending.file,true,pending.sourceWindow,pending.requestId,pending.targetOrigin)
+    }
   }
 
   async function publish(e:any){
