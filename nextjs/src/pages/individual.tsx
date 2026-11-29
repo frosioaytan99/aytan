@@ -39,11 +39,6 @@ export default function IndividualPage() {
   const [perchanceSendBusy,setPerchanceSendBusy]=useState(false)
   const [perchanceTransferStatus,setPerchanceTransferStatus]=useState('')
   const [perchanceReady,setPerchanceReady]=useState(false)
-  const [perchanceDescription,setPerchanceDescription]=useState('')
-  const [perchanceNegative,setPerchanceNegative]=useState('')
-  const [perchanceArtStyle,setPerchanceArtStyle]=useState('')
-  const [perchanceShape,setPerchanceShape]=useState('portrait')
-  const [perchanceNumImages,setPerchanceNumImages]=useState(1)
   const [perchanceLibraryImages,setPerchanceLibraryImages]=useState<any[]>([])
   const [perchanceBusy,setPerchanceBusy]=useState(false)
   const perchanceWindowRef=useRef<Window|null>(null)
@@ -56,7 +51,7 @@ export default function IndividualPage() {
   }
   function replyToPerchance(target:Window|null,status:string,message:string,requestId?:string,targetOrigin?:string){
     if(!target)return
-    target.postMessage({type:'weshbien2:perchance-ack',ok:status!=='rejected',status,message,requestId},targetOrigin||perchanceOriginRef.current||'*')
+    target.postMessage({type:'weshbien2:perchance-ack',ok:status!=='rejected',status,message,requestId},targetOrigin||'https://perchance.org')
   }
 
   async function loadPerchanceStatus(){
@@ -94,7 +89,7 @@ export default function IndividualPage() {
     try{
       await uploadModeratedCommunityImage(imageToSend,'private_message',perchanceTargetId,'perchance')
       setPerchanceImage(null);setPerchanceTransferStatus('Image modérée et envoyée dans la discussion !')
-      replyToPerchance(sourceWindow||perchanceFrameRef.current?.contentWindow||null,'delivered','Image modérée et envoyée dans la discussion sélectionnée.')
+      replyToPerchance(sourceWindow||perchanceWindowRef.current||null,'delivered','Image modérée et envoyée dans la discussion sélectionnée.')
     }catch(error:any){
       const message=error?.message||'Le transfert a échoué.'
       setPerchanceTransferStatus(message)
