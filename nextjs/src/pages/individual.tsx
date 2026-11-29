@@ -46,22 +46,13 @@ export default function IndividualPage() {
   const [perchanceNumImages,setPerchanceNumImages]=useState(1)
   const [perchanceLibraryImages,setPerchanceLibraryImages]=useState<any[]>([])
   const [perchanceBusy,setPerchanceBusy]=useState(false)
-  const perchanceFrameRef=useRef<HTMLIFrameElement|null>(null)
-  const perchanceOriginRef=useRef<string|null>(null)
+  const perchanceWindowRef=useRef<Window|null>(null)
 
-  function sendPerchanceCommand(type:string,extra:Record<string,any>={}){
-    const target=perchanceFrameRef.current?.contentWindow
-    if(!target){setPerchanceTransferStatus('Le générateur Perchance n’est pas encore chargé.');return}
-    const requestId='wb2-'+Date.now()+'-'+Math.random().toString(36).slice(2,8)
-    target.postMessage({type,...extra,requestId},perchanceOriginRef.current||'*')
-    return requestId
-  }
-  function pingPerchance(){setPerchanceTransferStatus('Connexion au générateur…');sendPerchanceCommand('weshbien2:ping')}
-  function readPerchanceImages(){setPerchanceBusy(true);setPerchanceTransferStatus('Récupération des images Perchance…');sendPerchanceCommand('weshbien2:get-images',{limit:20})}
-  function generateViaPerchance(){
-    if(!perchanceDescription.trim()){setPerchanceTransferStatus('Décris d’abord l’image à générer.');return}
-    setPerchanceBusy(true);setPerchanceTransferStatus('Demande de génération envoyée à Perchance…')
-    sendPerchanceCommand('weshbien2:generate',{description:perchanceDescription.trim(),negative:perchanceNegative,artStyle:perchanceArtStyle,shape:perchanceShape,numImages:perchanceNumImages,autoSend:false})
+  function openPerchancePopup(){
+    const popup=window.open('https://perchance.org/natsevknzt?weshbien2=1','weshbien2-perchance','popup,width=1100,height=850')
+    if(!popup){setPerchanceTransferStatus('La fenêtre Perchance a été bloquée. Autorise les pop-up pour ce site puis réessaie.');return}
+    perchanceWindowRef.current=popup
+    setPerchanceTransferStatus('Perchance est ouvert dans une nouvelle fenêtre. Génère ton image puis clique sur 🚀 sous celle-ci pour la transférer ici.')
   }
   function replyToPerchance(target:Window|null,status:string,message:string,requestId?:string,targetOrigin?:string){
     if(!target)return
@@ -160,13 +151,8 @@ export default function IndividualPage() {
     const receivePerchanceImage=async(event:MessageEvent)=>{
       const hostname=(()=>{try{return new URL(event.origin).hostname}catch{return ''}})()
       const validPerchanceOrigin=hostname==='perchance.org'||hostname.endsWith('.perchance.org')
-      const fromEmbeddedFrame=event.source===perchanceFrameRef.current?.contentWindow
-      const fromStandalonePerchance=!!window.opener&&event.source===window.opener
-      if(!validPerchanceOrigin||(!fromEmbeddedFrame&&!fromStandalonePerchance))return
-      if(fromEmbeddedFrame){
-        if(perchanceOriginRef.current&&event.origin!==perchanceOriginRef.current)return
-        if(!perchanceOriginRef.current)perchanceOriginRef.current=event.origin
-      }
+      const fromStandalonePerchance=event.source===perchanceWindowRef.current
+      if(!validPerchanceOrigin||!fromStandalonePerchance)return
       const perchanceEventType=event.data?.type
       if(perchanceEventType==='weshbien2:perchance-ready'||perchanceEventType==='ready'){setPerchanceReady(true);setPerchanceTransferStatus('✓ Générateur Perchance connecté à Weshbien2.');return}
       if(perchanceEventType==='weshbien2:perchance-images'||perchanceEventType==='images'){
@@ -194,7 +180,7 @@ export default function IndividualPage() {
         setPerchanceImage(file)
         // Accuser réception de chaque image, notamment celles renvoyées depuis Perchance ouvert seul.
         replyToPerchance(event.source as Window,'received','Image reçue par Weshbien2.',event.data?.requestId,event.origin)
-        if(payload.autoSend&&fromEmbeddedFrame){
+        if(payload.autoSend){
           if(!perchanceTargetId){setPerchanceTransferStatus('Image reçue. Choisis d’abord une discussion sur Weshbien2 pour autoriser l’envoi automatique.')}
           else if(perchanceSendBusy){setPerchanceTransferStatus('Image reçue, mais un autre envoi est déjà en cours. Tu peux la renvoyer manuellement.')}
           else void sendPerchanceImage(file,true,event.source as Window)
@@ -383,24 +369,10 @@ export default function IndividualPage() {
                 <button type="submit" disabled={verificationBusy||!verificationConsent||!verificationFile} style={{padding:'12px 16px',border:0,borderRadius:12,background:'#6d28d9',color:'#fff',fontWeight:800}}>{verificationBusy?'Envoi…':perchanceVerification?.request?.status==='invited'?'Accepter et envoyer ma photo':'Envoyer ma demande'}</button>
               </form>}
               {(perchanceVerification?.admin_bypass||perchanceVerification?.verified)&&<div style={{margin:'18px 0',padding:16,borderRadius:12,border:'1px solid rgba(124,58,237,.35)',display:'grid',gap:10}}>
-                <h3 style={{margin:0}}>✨ Générer directement dans Weshbien2</h3>
-                <p style={{margin:0,fontSize:13}}>Le générateur Perchance est intégré à cette page et piloté par Weshbien2. Les images transférées dans les discussions passent toujours par la modération obligatoire.</p>
-                <label style={{display:'grid',gap:5}}>Description<textarea value={perchanceDescription} onChange={e=>setPerchanceDescription(e.target.value)} rows={3} maxLength={2000} placeholder="Décris l’image à générer…" style={{padding:10,borderRadius:10,background:'transparent',color:'inherit',border:'1px solid #8888'}}/></label>
-                <label style={{display:'grid',gap:5}}>Éléments à éviter<input value={perchanceNegative} onChange={e=>setPerchanceNegative(e.target.value)} maxLength={1000} placeholder="Negative prompt (facultatif)" style={{padding:10,borderRadius:10,background:'transparent',color:'inherit',border:'1px solid #8888'}}/></label>
-                <label style={{display:'grid',gap:5}}>Style artistique<input value={perchanceArtStyle} onChange={e=>setPerchanceArtStyle(e.target.value)} maxLength={120} placeholder="Style souhaité (facultatif)" style={{padding:10,borderRadius:10,background:'transparent',color:'inherit',border:'1px solid #8888'}}/></label>
-                <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8}}>
-                  <label style={{display:'grid',gap:5}}>Format<select value={perchanceShape} onChange={e=>setPerchanceShape(e.target.value)} style={{padding:10,borderRadius:10,background:'transparent',color:'inherit'}}><option value="portrait">Portrait</option><option value="square">Carré</option><option value="landscape">Paysage</option></select></label>
-                  <label style={{display:'grid',gap:5}}>Images<select value={perchanceNumImages} onChange={e=>setPerchanceNumImages(Number(e.target.value))} style={{padding:10,borderRadius:10,background:'transparent',color:'inherit'}}><option value={1}>1</option><option value={2}>2</option><option value={3}>3</option><option value={4}>4</option></select></label>
-                </div>
-                <div style={{display:'flex',flexWrap:'wrap',gap:8}}>
-                  <button type="button" onClick={pingPerchance} style={{padding:'10px 13px',borderRadius:10}}>Tester la connexion</button>
-                  <button type="button" onClick={generateViaPerchance} disabled={!perchanceDescription.trim()||perchanceBusy} style={{padding:'11px 15px',border:0,borderRadius:10,background:'#6d28d9',color:'#fff',fontWeight:800}}>{perchanceBusy?'Traitement…':'✨ Générer dans Weshbien2'}</button>
-                  <button type="button" onClick={readPerchanceImages} disabled={perchanceBusy} style={{padding:'10px 13px',borderRadius:10}}>Mes images Perchance</button>
-                </div>
-                <div id="perchance-embedded-generator" style={{border:'1px solid rgba(124,58,237,.35)',borderRadius:12,overflow:'hidden'}}>
-                  <div style={{padding:9,fontSize:12,display:'flex',justifyContent:'space-between',gap:8}}><b>Générateur Perchance</b><span>{perchanceReady?'Connecté':'Connexion…'}</span></div>
-                  <iframe ref={perchanceFrameRef} title="Générateur Perchance piloté par Weshbien2" src="https://null.perchance.org/natsevknzt?weshbien2=1" onLoad={pingPerchance} style={{display:'block',width:'100%',height:720,border:0,background:'#fff'}} allow="fullscreen; clipboard-read; clipboard-write"/>
-                </div>
+                <h3 style={{margin:0}}>✨ Générer avec Perchance</h3>
+                <p style={{margin:0,fontSize:13}}>Ouvre le générateur dans une fenêtre séparée. Après la génération, clique sur 🚀 sous l’image dans Perchance : elle sera transférée ici. Les images envoyées dans les discussions passent toujours par la modération obligatoire.</p>
+                <button type="button" onClick={openPerchancePopup} style={{padding:'13px 18px',border:0,borderRadius:12,background:'#6d28d9',color:'#fff',fontWeight:800,cursor:'pointer'}}>🚀 Ouvrir Perchance</button>
+                <div style={{fontSize:12,opacity:.85}}>Statut : {perchanceTransferStatus||'En attente de l’ouverture de Perchance.'}</div>
                 {perchanceLibraryImages.length>0&&<div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(120px,1fr))',gap:9}}>{perchanceLibraryImages.map((item:any,index:number)=>{const src=item.dataUrl||item.imageDataUrl||item.url;return src?<div key={item.id||index}><img src={src} alt={'Image Perchance '+(index+1)} style={{width:'100%',height:150,objectFit:'contain',borderRadius:8}}/><small>{item.prompt||'Image '+(index+1)}{item.seed?' · seed '+item.seed:''}</small></div>:null})}</div>}
                 <h3 style={{margin:'8px 0 0'}}>📨 Envoyer une image Perchance dans une discussion</h3>
                 <p style={{margin:0,fontSize:13}}>Le générateur intégré peut transmettre une image ici avec le bouton Weshbien2 sous l’image. Tu choisis la discussion sur cette page. Si tu actives l’envoi automatique dans Perchance, les images reçues sont envoyées à ce destinataire après la modération obligatoire. Tu peux aussi importer manuellement une image en secours.</p>
