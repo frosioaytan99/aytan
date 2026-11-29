@@ -10,6 +10,7 @@ import { calculateCompatibility } from '../lib/compatibility'
 
 type ProfileData = { id:string; display_name:string|null; username:string|null; bio:string|null; interests:string|null; avatar_url?:string|null; is_private:boolean|null; age?:number|null; city?:string|null; favorite_music?:string|null; hobbies?:string|null; gender?:string|null; gallery_urls?:string[]|null; last_seen_at?:string|null }
 type FriendRequest = { id:string; sender_id:string; recipient_id:string; status:'pending'|'accepted'|'declined' }
+type CoupleRelationship = { id:string; since:string; partner:{id:string;display_name:string|null;username:string|null;avatar_url:string|null} }
 
 export default function ProfilePage() {
  const router=useRouter()
@@ -44,11 +45,24 @@ export default function ProfilePage() {
  const [profileViews,setProfileViews]=useState(0)
  const [friendBusy,setFriendBusy]=useState(false)
  const [coupleStatus,setCoupleStatus]=useState('')
+ const [couplePartner,setCouplePartner]=useState<CoupleRelationship|null>(null)
+ const [coupleCelebration,setCoupleCelebration]=useState<CoupleRelationship|null>(null)
  const [blocked,setBlocked]=useState(false)
  const [following,setFollowing]=useState(false)
  const [followerCount,setFollowerCount]=useState(0)
  const [activeProfileTab,setActiveProfileTab]=useState<'about'|'photos'>('about')
  const [expandedProfilePreview,setExpandedProfilePreview]=useState(false)
+ function revealCoupleCelebration(relationship:CoupleRelationship|null){
+  if(!relationship?.id||!relationship.partner?.id)return
+  setCouplePartner(relationship)
+  try{
+   const key='weshbien-couple-celebrated-'+relationship.id+'-'+currentUser
+   if(!window.localStorage.getItem(key)){
+    window.localStorage.setItem(key,'1')
+    setCoupleCelebration(relationship)
+   }
+  }catch{setCoupleCelebration(relationship)}
+ }
 
  async function loadFriendState(userId:string,targetId:string){
   const {data,error}=await supabase.from('friend_requests').select('id,sender_id,recipient_id,status').or(`and(sender_id.eq.${userId},recipient_id.eq.${targetId}),and(sender_id.eq.${targetId},recipient_id.eq.${userId})`).maybeSingle()
@@ -72,11 +86,15 @@ export default function ProfilePage() {
    const {data:publicFriendCount,error:friendCountError}=await supabase.rpc('get_public_friend_count',{target_profile:target})
    if(!cancelled)setFriendCount(friendCountError?0:Number(publicFriendCount)||0)
    const {data:{session}}=await supabase.auth.getSession()
-   if(target!==user.id&&session?.access_token){
-    const coupleResponse=await fetch('/api/couple-request',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token},body:JSON.stringify({action:'status',recipient_id:target}),cache:'no-store'})
+   if(session?.access_token){
+    const coupleResponse=await fetch('/api/couple-request',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token},body:JSON.stringify(target===user.id?{action:'my-status'}:{action:'status',recipient_id:target}),cache:'no-store'})
     const couplePayload=await coupleResponse.json().catch(()=>({}))
-    if(!cancelled)setCoupleStatus(coupleResponse.ok?couplePayload.status||'':'')
-   }else if(!cancelled)setCoupleStatus('')
+    if(!cancelled){
+     setCoupleStatus(target===user.id?(couplePayload.status==='accepted'?'accepted':''):couplePayload.status||'')
+     if(coupleResponse.ok&&couplePayload.status==='accepted'&&couplePayload.relationship)revealCoupleCelebration(couplePayload.relationship as CoupleRelationship)
+     else setCouplePartner(null)
+    }
+   }else if(!cancelled){setCoupleStatus('');setCouplePartner(null)}
    if(session?.access_token){const roleResponse=await fetch('/api/member-role?user_id='+encodeURIComponent(target),{headers:{Authorization:'Bearer '+session.access_token},cache:'no-store'});const rolePayload=await roleResponse.json().catch(()=>null);setProfileRole(roleResponse.ok&&['admin','moderator'].includes(rolePayload?.role)?rolePayload.role:'member')}else setProfileRole('member')
    const {data,error}=await supabase.from('profiles').select('id,display_name,username,bio,interests,avatar_url,is_private,age,city,favorite_music,hobbies,gender,gallery_urls,last_seen_at').eq('id',target).maybeSingle()
    const {data:earned}=await supabase.from('user_badges').select('badge_id,badges(id,name,description,emoji)').eq('user_id',target)
@@ -216,7 +234,8 @@ export default function ProfilePage() {
   const response=await fetch('/api/couple-request',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+(session?.access_token||'')},body:JSON.stringify({action:'request',recipient_id:uid})})
   const result=await response.json().catch(()=>({}))
   setStatus(response.ok?'Demande envoyée ! La personne recevra une notification pour accepter ou refuser.':result.error==='request_exists'?'Une demande est déjà en attente.':result.error==='already_couple'?'Vous êtes déjà en couple.':result.error==='notification_failed'||result.error==='notification_check_failed'?'La demande est enregistrée, mais la notification n’a pas été envoyée. Appuie à nouveau pour réessayer.':'Impossible d’envoyer la demande.')
-  setCoupleStatus(response.ok?'pending':coupleStatus);setFriendBusy(false)
+  if(response.ok&&result.status==='accepted'&&result.relationship){setCoupleStatus('accepted');revealCoupleCelebration(result.relationship as CoupleRelationship)}
+  else setCoupleStatus(response.ok?'pending':coupleStatus);setFriendBusy(false)
  }
  async function cancelCouple(){
   if(!currentUser||!uid||friendBusy)return
@@ -236,7 +255,7 @@ export default function ProfilePage() {
   const {data:{session}}=await supabase.auth.getSession()
   const response=await fetch('/api/couple-request',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+(session?.access_token||'')},body:JSON.stringify({action:'end',recipient_id:uid})})
   const result=await response.json().catch(()=>({}))
-  if(response.ok){setCoupleStatus('');setStatus('La relation a pris fin.')}
+  if(response.ok){setCoupleStatus('');setCouplePartner(null);setCoupleCelebration(null);setStatus('La relation a pris fin.')}
   else setStatus(result.error==='relationship_not_found'?'Aucune relation active trouvée.':'Impossible de mettre fin à la relation.')
   setFriendBusy(false)
  }
@@ -263,6 +282,17 @@ export default function ProfilePage() {
  return <main className="app-shell">
   <header className="app-header"><Link className="brand" href="/feed" aria-label="Retour au fil d’actualité">weshbien2<span>.</span></Link><nav><Link href="/feed">Fil</Link><Link href="/explore">Découvrir</Link><Link href="/forums">Forums</Link><Link href="/notifications">Notifications</Link><Link href="/profile" className={me?'active':''}>Mon profil</Link><Link href="/inbox">Messages</Link></nav></header>
   <section className="profile-wrap"><small>ESPACE PERSONNEL</small><div style={{display:'flex',alignItems:'center',gap:12,flexWrap:'wrap',margin:'8px 0 14px'}}><h1 style={{margin:0}}>{me?'Mon profil':'Profil membre'}</h1>{profileRole!=='member'&&<span style={{display:'inline-flex',alignItems:'center',gap:6,padding:'5px 10px',borderRadius:999,background:profileRole==='admin'?'#fef3c7':'#dbeafe',color:profileRole==='admin'?'#92400e':'#1e40af',fontWeight:800,fontSize:13,whiteSpace:'nowrap'}}>{profileRole==='admin'?'🛡️ Administrateur':'🔧 Modérateur'}</span>}</div>
+   {!loading&&couplePartner&&<section aria-label="Votre histoire" style={{position:'relative',overflow:'hidden',margin:'16px 0',padding:'22px 18px',borderRadius:22,border:'1px solid rgba(236,72,153,.35)',background:'radial-gradient(circle at 50% 0%,rgba(244,114,182,.18),transparent 65%),linear-gradient(135deg,rgba(190,24,93,.10),rgba(124,58,237,.10))',textAlign:'center',boxShadow:'0 14px 40px rgba(190,24,93,.10)'}}>
+    <div aria-hidden="true" style={{fontSize:24,letterSpacing:8,marginBottom:8}}>✦ 💗 ✦</div>
+    <div style={{fontSize:11,fontWeight:900,letterSpacing:2,color:'#db5b91',textTransform:'uppercase'}}>Votre belle histoire</div>
+    <h2 style={{fontSize:25,margin:'7px 0',color:'var(--text,#fff)'}}>Ensemble ❤️</h2>
+    <div style={{display:'flex',justifyContent:'center',alignItems:'center',gap:13,margin:'16px 0'}}>
+     <div style={{display:'grid',justifyItems:'center',gap:6}}><MemberAvatar userId={currentUser} name="Toi" className="avatar" /><strong>Toi</strong></div>
+     <span aria-hidden="true" style={{fontSize:28,color:'#e45b91'}}>♥</span>
+     <Link href={'/profile?id='+couplePartner.partner.id} style={{display:'grid',justifyItems:'center',gap:6,textDecoration:'none',color:'inherit'}}><MemberAvatar userId={couplePartner.partner.id} name={couplePartner.partner.display_name||couplePartner.partner.username||'Partenaire'} avatarUrl={couplePartner.partner.avatar_url} className="avatar"/><strong>{couplePartner.partner.display_name||couplePartner.partner.username||'Partenaire'}</strong></Link>
+    </div>
+    <p style={{margin:0,fontSize:13,opacity:.8}}>Ensemble depuis le {new Date(couplePartner.since).toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'})}</p>
+   </section>}
    {loading?<div className="card empty" role="status">Chargement du profil…</div>:me?(
     <form className="card profile-form" onSubmit={save}>
      <section aria-label="Aperçu de ton profil" style={{border:'1px solid var(--border,#8884)',borderRadius:16,padding:16,marginBottom:18,background:'var(--card-bg,transparent)'}}>
@@ -321,6 +351,23 @@ export default function ProfilePage() {
      <button type="button" className="friend-secondary" onClick={reportProfile}>⚑ Signaler ce profil</button>{status&&<p className="notice" role="status">{status}</p>}<Link href="/explore">Retour à la communauté</Link>
     </div>
    ):<div className="card empty"><p>{status||'Ce profil ne peut pas être affiché.'}</p><Link href="/explore">Retour à la communauté</Link></div>}
+   {coupleCelebration&&<div role="dialog" aria-modal="true" aria-labelledby="couple-celebration-title" onClick={()=>setCoupleCelebration(null)} style={{position:'fixed',inset:0,zIndex:3000,display:'grid',placeItems:'center',padding:18,background:'rgba(18,8,24,.82)',backdropFilter:'blur(9px)'}}>
+    <style jsx>{`@keyframes couplePop{0%{transform:scale(.82);opacity:0}70%{transform:scale(1.035)}100%{transform:scale(1);opacity:1}}@keyframes coupleFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}`}</style>
+    <section onClick={event=>event.stopPropagation()} style={{position:'relative',width:'min(100%,440px)',overflow:'hidden',padding:'34px 22px 26px',borderRadius:28,textAlign:'center',color:'#fff',background:'radial-gradient(circle at 50% 0%,rgba(255,255,255,.25),transparent 42%),linear-gradient(145deg,#8f174f,#d94f83 55%,#6f3a9c)',boxShadow:'0 25px 90px rgba(0,0,0,.45)',animation:'couplePop .55s ease-out'}}>
+     <div aria-hidden="true" style={{fontSize:28,letterSpacing:12,animation:'coupleFloat 2.4s ease-in-out infinite'}}>✦ ✧ ✦</div>
+     <div aria-hidden="true" style={{fontSize:58,lineHeight:1.2,margin:'12px 0',filter:'drop-shadow(0 5px 12px rgba(0,0,0,.2))'}}>💞</div>
+     <div style={{fontSize:11,fontWeight:900,letterSpacing:3,opacity:.85}}>UN NOUVEAU CHAPITRE COMMENCE</div>
+     <h2 id="couple-celebration-title" style={{fontSize:30,lineHeight:1.1,margin:'12px 0 8px'}}>C'est officiel !</h2>
+     <p style={{fontSize:16,margin:'0 0 20px',opacity:.95}}>Vous avez choisi d'écrire votre histoire ensemble.</p>
+     <div style={{display:'flex',justifyContent:'center',alignItems:'center',gap:14,margin:'18px 0 22px'}}>
+      <div style={{display:'grid',justifyItems:'center',gap:7}}><MemberAvatar userId={currentUser} name="Toi" className="avatar large"/><strong>Toi</strong></div>
+      <span style={{fontSize:30}}>❤️</span>
+      <div style={{display:'grid',justifyItems:'center',gap:7}}><MemberAvatar userId={coupleCelebration.partner.id} name={coupleCelebration.partner.display_name||coupleCelebration.partner.username||'Partenaire'} avatarUrl={coupleCelebration.partner.avatar_url} className="avatar large"/><strong>{coupleCelebration.partner.display_name||coupleCelebration.partner.username||'Partenaire'}</strong></div>
+     </div>
+     <p style={{fontSize:13,opacity:.85,margin:'0 0 20px'}}>Que cette belle aventure vous apporte plein de bonheur. ✨</p>
+     <button type="button" onClick={()=>setCoupleCelebration(null)} style={{width:'100%',padding:'13px 18px',border:0,borderRadius:999,background:'#fff',color:'#a52d62',fontWeight:900,cursor:'pointer'}}>Continuer ❤️</button>
+    </section>
+   </div>}
    {selectedPhoto&&<div className="profile-photo-lightbox" role="dialog" aria-modal="true" aria-label="Photo agrandie" onClick={()=>setSelectedPhoto(null)}><button type="button" className="profile-photo-lightbox-close" onClick={()=>setSelectedPhoto(null)} aria-label="Fermer">×</button><CommunityImage src={selectedPhoto} alt="Photo agrandie" className="profile-photo-lightbox-image"/></div>}
   </section>
  </main>
