@@ -91,6 +91,7 @@ export default function IndividualPage() {
     }catch(error:any){
       const message=error?.message||'Le transfert a échoué.'
       setPerchanceTransferStatus(message)
+      if(requestId)processedPerchanceRequestsRef.current.delete(requestId)
       replyToPerchance(sourceWindow||perchanceWindowRef.current||null,'rejected',message,requestId,targetOrigin)
     }finally{setPerchanceSendBusy(false)}
   }
@@ -171,6 +172,7 @@ export default function IndividualPage() {
         replyToPerchance(event.source as Window,'pending_review','Cette demande a déjà été reçue par Weshbien2.',requestId,event.origin)
         return
       }
+      if(requestId)processedPerchanceRequestsRef.current.add(requestId)
       if(!payload){
         if(perchanceEventType==='weshbien2:perchance-image'||perchanceEventType==='image'){
           setPerchanceTransferStatus('Image reçue invalide ou trop volumineuse.')
@@ -185,7 +187,6 @@ export default function IndividualPage() {
         const extension=blob.type==='image/jpeg'?'jpg':blob.type.split('/')[1]
         const file=new File([blob],'perchance-'+Date.now()+'.'+extension,{type:blob.type})
         if(!isAllowedCommunityImage(file))throw new Error('Image non acceptée : JPG, PNG, WEBP ou GIF, 8 Mo maximum.')
-        if(requestId)processedPerchanceRequestsRef.current.add(requestId)
         setPerchanceImage(file)
         // Accuser réception de chaque image, notamment celles envoyées vers /individual.
         replyToPerchance(event.source as Window,'received','Image reçue par Weshbien2.',requestId,event.origin)
