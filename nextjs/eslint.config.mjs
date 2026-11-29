@@ -1,9 +1,13 @@
 import { defineConfig, globalIgnores } from 'eslint/config'
 import nextVitals from 'eslint-config-next/core-web-vitals'
+import reactHooks from 'eslint-plugin-react-hooks'
 
 export default defineConfig([
   ...nextVitals,
   {
+    plugins: {
+      'react-hooks': reactHooks,
+    },
     rules: {
       // Existing UI code uses these patterns; report them while they are cleaned up
       // rather than blocking security and type checks for the entire project.
