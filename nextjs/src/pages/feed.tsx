@@ -26,20 +26,20 @@ export default function FeedPage(){
   setNewForums(forumsResult.data||[])
   setNewGroups(groupsResult.data||[])
   const followed=(followsResult.data||[]).map((x:any)=>x.followed_id)
-  let postQuery=supabase.from('posts').select('*').order('created_at',{ascending:false}).limit(50)
+  let postQuery=supabase.from('posts').select('*').order('created_at',{ascending:false}).limit(20)
   if(activeTab==='following')postQuery=followed.length?postQuery.in('author_id',followed):postQuery.eq('author_id','00000000-0000-0000-0000-000000000000')
   const {data,error}=await postQuery
   if(error){setStatus('Impossible de charger le fil : '+error.message);return}
   const rows=data||[],postIds=rows.map((p:any)=>p.id),authorIds=rows.map((p:any)=>p.author_id)
   const [likesResult,commentsResult]=await Promise.all([
    postIds.length?supabase.from('post_likes').select('post_id,user_id').in('post_id',postIds):Promise.resolve({data:empty}),
-   postIds.length?supabase.from('post_comments').select('id,post_id,author_id,body,created_at').in('post_id',postIds).order('created_at',{ascending:true}):Promise.resolve({data:empty})
+   postIds.length?supabase.from('post_comments').select('id,post_id,author_id,body,created_at').in('post_id',postIds).order('created_at',{ascending:true}).limit(200):Promise.resolve({data:empty})
   ])
   const likes=likesResult.data||[],comments=commentsResult.data||[]
   const allProfileIds=[...new Set([...authorIds,...comments.map((c:any)=>c.author_id)])]
   const [profilesResult,publicGroupsResult]=await Promise.all([
    allProfileIds.length?supabase.from('profiles').select('id,username,display_name,avatar_url,bio').in('id',allProfileIds):Promise.resolve({data:empty}),
-   supabase.from('communities').select('id,name').eq('is_private',false).limit(500)
+   supabase.from('communities').select('id,name').eq('is_private',false).limit(100)
   ])
   const profiles=profilesResult.data||[]
   setPosts(rows.map((p:any)=>({...p,profile:profiles.find((x:any)=>x.id===p.author_id),likes:likes.filter((x:any)=>x.post_id===p.id).length,liked:likes.some((x:any)=>x.post_id===p.id&&x.user_id===user.id),comments:comments.filter((c:any)=>c.post_id===p.id).map((c:any)=>({...c,profile:profiles.find((x:any)=>x.id===c.author_id)}))})))
