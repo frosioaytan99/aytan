@@ -93,7 +93,7 @@ export default function IndividualPage() {
     }catch(error:any){
       const message=error?.message||'Le transfert a échoué.'
       setPerchanceTransferStatus(message)
-      replyToPerchance(sourceWindow||perchanceFrameRef.current?.contentWindow||null,'rejected',message)
+      replyToPerchance(sourceWindow||perchanceWindowRef.current||null,'rejected',message)
     }finally{setPerchanceSendBusy(false)}
   }
 
