@@ -33,6 +33,7 @@ export default function IndividualPage() {
   const [verificationBusy,setVerificationBusy]=useState(false)
   const [verificationStatus,setVerificationStatus]=useState('')
   const [perchanceImage,setPerchanceImage]=useState<File|null>(null)
+  const [perchancePreviewUrl,setPerchancePreviewUrl]=useState('')
   const [perchanceTargets,setPerchanceTargets]=useState<any[]>([])
   const [perchanceTargetId,setPerchanceTargetId]=useState('')
   const [perchanceTargetsLoading,setPerchanceTargetsLoading]=useState(false)
@@ -141,6 +142,13 @@ export default function IndividualPage() {
   useEffect(()=>{
     if(activeTab==='perchance')void loadPerchanceStatus().catch((error:any)=>setVerificationStatus(error.message||'Vérification indisponible.'))
   },[activeTab])
+
+  useEffect(()=>{
+    if(!perchanceImage){setPerchancePreviewUrl('');return}
+    const url=URL.createObjectURL(perchanceImage)
+    setPerchancePreviewUrl(url)
+    return()=>URL.revokeObjectURL(url)
+  },[perchanceImage])
 
   useEffect(()=>{
     const receivePerchanceImage=async(event:MessageEvent)=>{
@@ -374,7 +382,7 @@ export default function IndividualPage() {
                 <label style={{display:'grid',gap:6}}>Image créée
                   <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={e=>setPerchanceImage(e.target.files?.[0]||null)} disabled={perchanceSendBusy}/>
                 </label>
-                {perchanceImage&&<small>Image sélectionnée : {perchanceImage.name}</small>}
+                {perchanceImage&&<div style={{display:'grid',gap:8,padding:12,border:'1px solid rgba(124,58,237,.35)',borderRadius:12}}><b>✓ Image reçue de Perchance</b>{perchancePreviewUrl&&<img src={perchancePreviewUrl} alt="Aperçu de l’image reçue depuis Perchance" style={{display:'block',width:'100%',maxWidth:420,maxHeight:420,objectFit:'contain',borderRadius:10,background:'#111'}}/>}<small>{perchanceImage.name} · {(perchanceImage.size/1024/1024).toFixed(2)} Mo</small></div>}
                 <button type="button" onClick={()=>void loadPerchanceTransferTargets()} disabled={perchanceTargetsLoading||perchanceSendBusy} style={{padding:10,borderRadius:10}}> {perchanceTargetsLoading?'Chargement…':'Charger mes discussions'} </button>
                 {perchanceTargets.length>0&&<label style={{display:'grid',gap:6}}>Discussion de destination
                   <select value={perchanceTargetId} onChange={e=>setPerchanceTargetId(e.target.value)} style={{padding:11,borderRadius:10,background:'transparent',color:'inherit',border:'1px solid #8888'}}>
