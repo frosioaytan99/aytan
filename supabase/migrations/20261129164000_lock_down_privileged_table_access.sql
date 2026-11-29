@@ -3,6 +3,7 @@
 
 -- Remove broad policies: permissive RLS policies are OR-ed together, so a
 -- generic "not suspended" ALL policy can accidentally authorize every action.
+drop policy if exists user_roles_self_read on public.user_roles;
 drop policy if exists reports_owner_read on public.reports;
 drop policy if exists reports_owner_insert on public.reports;
 drop policy if exists reports_staff_read on public.reports;
