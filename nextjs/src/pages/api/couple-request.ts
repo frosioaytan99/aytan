@@ -55,16 +55,27 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const { data: block, error: blockError } = await db.from('blocks').select('blocker_id').or('and(blocker_id.eq.'+uid+',blocked_id.eq.'+recipient+'),and(blocker_id.eq.'+recipient+',blocked_id.eq.'+uid+')').limit(1)
       if (blockError) return res.status(503).json({ error: 'block_check_failed' })
       if (block?.length) return res.status(403).json({ error: 'blocked' })
-      const { data: existing, error: existingError } = await db.from('couple_requests').select('id,status,sender_id,recipient_id').or('and(sender_id.eq.'+uid+',recipient_id.eq.'+recipient+'),and(sender_id.eq.'+recipient+',recipient_id.eq.'+uid+')').maybeSingle()
+      const { data: existing, error: existingError } = await db.from('couple_requests').select('id,status,sender_id,recipient_id').or('and(sender_id.eq.'+uid+',recipient_id.eq.'+recipient+'),and(sender_id.eq.'+recipient+',recipient_id.eq.'+uid+')').order('created_at', { ascending: false }).limit(1).maybeSingle()
       if (existingError) return res.status(503).json({ error: 'request_status_check_failed' })
       if (existing?.status === 'accepted') return res.status(409).json({ error: 'already_couple' })
-      if (existing?.status === 'pending') return res.status(409).json({ error: 'request_exists' })
-      const { data: row, error } = await db.from('couple_requests').insert({ sender_id: uid, recipient_id: recipient }).select('id').single()
-      if (error || !row) return res.status(503).json({ error: 'request_failed' })
-      const { data: profile } = await db.from('profiles').select('display_name,username').eq('id', uid).maybeSingle()
-      const senderName = profile?.display_name || profile?.username || 'Un membre'
-      await db.from('notifications').insert({ user_id: recipient, actor_id: uid, type: 'couple_request', title: 'Demande pour être en couple 💞', body: senderName+' souhaite être en couple avec toi.', link: '/notifications?couple_request='+row.id })
-      return res.status(200).json({ ok: true, request_id: row.id })
+      if (existing?.status === 'pending' && existing.sender_id !== uid) return res.status(409).json({ error: 'request_exists' })
+      const requestId = existing?.status === 'pending' ? existing.id : null
+      let rowId = requestId
+      if (!rowId) {
+        const { data: row, error } = await db.from('couple_requests').insert({ sender_id: uid, recipient_id: recipient }).select('id').single()
+        if (error || !row) return res.status(503).json({ error: 'request_failed' })
+        rowId = row.id
+      }
+      const notificationLink = '/notifications?couple_request='+rowId
+      const { data: priorNotice, error: noticeCheckError } = await db.from('notifications').select('id').eq('user_id', recipient).eq('type', 'couple_request').eq('link', notificationLink).limit(1).maybeSingle()
+      if (noticeCheckError) return res.status(503).json({ error: 'notification_check_failed', request_id: rowId })
+      if (!priorNotice) {
+        const { data: profile } = await db.from('profiles').select('display_name,username').eq('id', uid).maybeSingle()
+        const senderName = profile?.display_name || profile?.username || 'Un membre'
+        const { error: noticeError } = await db.from('notifications').insert({ user_id: recipient, actor_id: uid, type: 'couple_request', title: 'Demande pour être en couple 💞', body: senderName+' souhaite être en couple avec toi.', link: notificationLink })
+        if (noticeError) return res.status(503).json({ error: 'notification_failed', request_id: rowId })
+      }
+      return res.status(200).json({ ok: true, request_id: rowId, notification_sent: true, resent: !!requestId })
     }
     if (action === 'cancel') {
       const recipient = String(req.body?.recipient_id || '')
