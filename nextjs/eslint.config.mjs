@@ -1,11 +1,13 @@
 import { defineConfig, globalIgnores } from 'eslint/config'
 import nextVitals from 'eslint-config-next/core-web-vitals'
+import react from 'eslint-plugin-react'
 import reactHooks from 'eslint-plugin-react-hooks'
 
 export default defineConfig([
   ...nextVitals,
   {
     plugins: {
+      react,
       'react-hooks': reactHooks,
     },
     rules: {
