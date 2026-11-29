@@ -24,13 +24,27 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (rateAllowed === null) return res.status(503).json({ error: 'rate_limit_check_unavailable' })
     if (!rateAllowed) return res.status(429).json({ error: 'rate_limit_exceeded', retry_after_seconds: 60 })
     const action = req.body?.action
+    if (action === 'my-status') {
+      const { data: row, error } = await db.from('couple_requests').select('id,sender_id,recipient_id,status,created_at,updated_at').eq('status', 'accepted').or('sender_id.eq.'+uid+',recipient_id.eq.'+uid).order('updated_at', { ascending: false }).limit(1).maybeSingle()
+      if (error) return res.status(503).json({ error: 'status_check_failed' })
+      if (!row) return res.status(200).json({ status: 'none' })
+      const partnerId = row.sender_id === uid ? row.recipient_id : row.sender_id
+      const { data: partner, error: partnerError } = await db.from('profiles').select('id,display_name,username,avatar_url').eq('id', partnerId).maybeSingle()
+      if (partnerError || !partner) return res.status(503).json({ error: 'partner_profile_unavailable' })
+      return res.status(200).json({ status: 'accepted', relationship: { id: row.id, since: row.updated_at || row.created_at, partner } })
+    }
     if (action === 'status') {
       const recipient = String(req.body?.recipient_id || '')
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(recipient) || recipient === uid) return res.status(400).json({ error: 'invalid_recipient' })
-      const { data: row, error } = await db.from('couple_requests').select('id,sender_id,recipient_id,status').or('and(sender_id.eq.'+uid+',recipient_id.eq.'+recipient+'),and(sender_id.eq.'+recipient+',recipient_id.eq.'+uid+')').order('created_at', { ascending: false }).limit(1).maybeSingle()
+      const { data: row, error } = await db.from('couple_requests').select('id,sender_id,recipient_id,status,created_at,updated_at').or('and(sender_id.eq.'+uid+',recipient_id.eq.'+recipient+'),and(sender_id.eq.'+recipient+',recipient_id.eq.'+uid+')').order('created_at', { ascending: false }).limit(1).maybeSingle()
       if (error) return res.status(503).json({ error: 'status_check_failed' })
       if (!row) return res.status(200).json({ status: 'none' })
-      if (row.status === 'accepted') return res.status(200).json({ status: 'accepted', request_id: row.id })
+      if (row.status === 'accepted') {
+        const partnerId = row.sender_id === uid ? row.recipient_id : row.sender_id
+        const { data: partner, error: partnerError } = await db.from('profiles').select('id,display_name,username,avatar_url').eq('id', partnerId).maybeSingle()
+        if (partnerError || !partner) return res.status(503).json({ error: 'partner_profile_unavailable' })
+        return res.status(200).json({ status: 'accepted', request_id: row.id, relationship: { id: row.id, since: row.updated_at || row.created_at, partner } })
+      }
       if (row.status === 'pending') return res.status(200).json({ status: row.sender_id === uid ? 'pending' : 'incoming', request_id: row.id })
       return res.status(200).json({ status: 'none' })
     }
@@ -69,7 +83,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         const name = profile?.display_name || profile?.username || 'Un membre'
         const { error: noticeError } = await db.from('notifications').insert({ user_id: existing.sender_id, actor_id: uid, type: 'couple_response', title: 'Vous êtes en couple 💞', body: name+' a également envoyé une demande. Vous êtes maintenant en couple.', link: '/profile?id='+uid })
         if (noticeError) return res.status(503).json({ error: 'mutual_notification_failed', request_id: existing.id })
-        return res.status(200).json({ ok: true, status: 'accepted', mutual: true, request_id: existing.id })
+        const { data: partner } = await db.from('profiles').select('id,display_name,username,avatar_url').eq('id', recipient).maybeSingle()
+        return res.status(200).json({ ok: true, status: 'accepted', mutual: true, request_id: existing.id, relationship: { id: existing.id, since: new Date().toISOString(), partner } })
       }
       const requestId = existing?.status === 'pending' ? existing.id : null
       let rowId = requestId
@@ -119,6 +134,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const { data: profile } = await db.from('profiles').select('display_name,username').eq('id',uid).maybeSingle()
       const name = profile?.display_name || profile?.username || 'Un membre'
       await db.from('notifications').insert({ user_id: request.sender_id, actor_id: uid, type: 'couple_response', title: answer === 'accepted' ? 'Demande acceptée 💞' : 'Demande refusée', body: answer === 'accepted' ? name+' a accepté ta demande.' : name+' a refusé ta demande.', link: '/profile?id='+uid })
+      if (answer === 'accepted') {
+        const { data: partner } = await db.from('profiles').select('id,display_name,username,avatar_url').eq('id', request.sender_id).maybeSingle()
+        const { data: acceptedRow } = await db.from('couple_requests').select('id,created_at,updated_at').eq('id', requestId).maybeSingle()
+        return res.status(200).json({ ok: true, status: answer, relationship: { id: requestId, since: acceptedRow?.updated_at || acceptedRow?.created_at || new Date().toISOString(), partner } })
+      }
       return res.status(200).json({ ok: true, status: answer })
     }
     return res.status(400).json({ error: 'invalid_action' })
