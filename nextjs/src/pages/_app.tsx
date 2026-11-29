@@ -91,6 +91,7 @@ export default function App({ Component, pageProps }: AppProps) {
     let notificationsReadHandler: (() => void) | null = null
     let attachedUserId: string | null | undefined = undefined
     let channel: ReturnType<typeof supabase.channel> | null = null
+    let realtimeConnected = false
     let active = true
     try {
       const saved = window.localStorage.getItem('weshbien-theme')
@@ -225,7 +226,7 @@ export default function App({ Component, pageProps }: AppProps) {
       // Filet de sécurité : les pop-up continuent de fonctionner même si Realtime
       // est déconnecté ou ne relaie plus les événements.
       const pollIncoming = async () => {
-        if (!active || document.visibilityState === 'hidden') return
+        if (!active || document.visibilityState === 'hidden' || realtimeConnected) return
         const since = pollCursor
         const [messageResult, notificationResult] = await Promise.all([
           supabase.from('messages').select('id,sender,recipient,created_at').eq('recipient', userId).gt('created_at', since).order('created_at', { ascending: true }).limit(50),
@@ -244,11 +245,14 @@ export default function App({ Component, pageProps }: AppProps) {
           void notifyIncomingMessage(row.sender)
         }
         for (const row of notificationResult.data || []) notifyNotification(row)
-        refreshUnreadMessages()
-        refreshUnreadNotifications()
+        if (rows.length) {
+          refreshUnreadMessages()
+          refreshUnreadNotifications()
+        }
       }
       void pollIncoming()
-      incomingPollTimer = setInterval(() => { void pollIncoming() }, 10000)
+      // Realtime assure les mises à jour instantanées ; le polling ne sert qu'en secours.
+      incomingPollTimer = setInterval(() => { void pollIncoming() }, 60000)
     }
     supabase.auth.getUser().then(({ data }) => {
       if (active) { setSignedIn(!!data.user); setGuestName(data.user?.is_anonymous ? String(data.user.user_metadata?.display_name || 'Invité') : ''); document.documentElement.dataset.guest = data.user?.is_anonymous ? 'true' : 'false'; attach(data.user?.id || null) }
