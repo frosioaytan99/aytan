@@ -1,5 +1,8 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { createClient } from '@supabase/supabase-js'
+import { consumeApiRateLimit } from '../../lib/rateLimit'
+
+export const config = { api: { bodyParser: { sizeLimit: '10kb' } } }
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   res.setHeader('Cache-Control', 'no-store')
@@ -17,6 +20,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (authError || !authData.user) return res.status(401).json({ error: 'invalid_session' })
     const db = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } })
     const uid = authData.user.id
+    const rateAllowed = await consumeApiRateLimit(db, 'couple-request:' + uid, 12, 60)
+    if (rateAllowed === null) return res.status(503).json({ error: 'rate_limit_check_unavailable' })
+    if (!rateAllowed) return res.status(429).json({ error: 'rate_limit_exceeded', retry_after_seconds: 60 })
     const action = req.body?.action
     if (action === 'request') {
       const recipient = String(req.body?.recipient_id || '')
