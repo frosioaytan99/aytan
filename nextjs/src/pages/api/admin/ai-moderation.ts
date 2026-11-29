@@ -76,7 +76,35 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if(logError)return res.status(503).json({error:'review_lookup_failed'})
     if(!log)return res.status(404).json({error:'moderation_log_not_found'})
     let restoredMessageId: string | null = null
+    let restoredPostId: string | null = null
     const context = log.context && typeof log.context === 'object' ? log.context : {}
+    if (decision === 'approved' && !log.allowed && context.purpose === 'individual_post') {
+      const authorId = log.user_id
+      const postId = typeof context.individual_post_id === 'string' ? context.individual_post_id : ''
+      if (!authorId || !UUID_RE.test(postId) || !log.image_path) return res.status(409).json({ error: 'individual_post_context_incomplete' })
+      const [{ data: profile, error: profileError }, { data: memberRole, error: memberRoleError }, { data: verification, error: verificationError }, { data: suspended, error: suspensionError }] = await Promise.all([
+        db.from('profiles').select('age').eq('id', authorId).maybeSingle(),
+        db.from('user_roles').select('role').eq('user_id', authorId).maybeSingle(),
+        db.from('perchance_age_verifications').select('id').eq('user_id', authorId).eq('status', 'approved').limit(1).maybeSingle(),
+        db.from('account_suspensions').select('user_id').eq('user_id', authorId).maybeSingle(),
+      ])
+      if (profileError || memberRoleError || verificationError || suspensionError) return res.status(503).json({ error: 'individual_post_eligibility_check_failed' })
+      const ageEligible = Number.isFinite(Number(profile?.age)) && Number(profile?.age) >= 18
+      const verified = ageEligible && (memberRole?.role === 'admin' || Boolean(verification))
+      if (!verified) return res.status(403).json({ error: 'individual_post_age_verification_required' })
+      if (suspended) return res.status(409).json({ error: 'individual_post_account_suspended' })
+      const { data: existingPost, error: existingPostError } = await db.from('individual_posts').select('id').eq('id', postId).maybeSingle()
+      if (existingPostError) return res.status(503).json({ error: 'individual_post_lookup_failed' })
+      if (existingPost?.id) {
+        restoredPostId = existingPost.id
+      } else {
+        const { data: post, error: postError } = await db.from('individual_posts').insert({
+          id: postId, author_id: authorId, body: 'Image créée avec Perchance', image_urls: ['private-media:' + log.image_path]
+        }).select('id').single()
+        if (postError || !post) return res.status(503).json({ error: 'individual_post_publish_failed' })
+        restoredPostId = post.id
+      }
+    }
     if (decision === 'approved' && !log.allowed && context.purpose === 'private_message') {
       const senderId = log.user_id
       const recipientId = typeof context.recipient_id === 'string' ? context.recipient_id : ''
@@ -119,12 +147,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         restoredMessageId = message.id
       }
     }
-    const nextContext = restoredMessageId ? { ...context, restored_message_id: restoredMessageId } : context
+    const nextContext = restoredMessageId ? { ...context, restored_message_id: restoredMessageId } : restoredPostId ? { ...context, restored_post_id: restoredPostId } : context
     const {error:updateError}=await db.from('ai_moderation_logs').update({
       allowed:decision==='approved',decision,reviewed_by:authData.user.id,reviewed_at:new Date().toISOString(),context:nextContext
     }).eq('id',logId)
     if(updateError)return res.status(503).json({error:'review_save_failed'})
-    return res.status(200).json({ok:true,log_id:logId,decision,restored_message_id:restoredMessageId})
+    return res.status(200).json({ok:true,log_id:logId,decision,restored_message_id:restoredMessageId,restored_post_id:restoredPostId})
   }catch{
     return res.status(500).json({error:'moderation_console_failed'})
   }
