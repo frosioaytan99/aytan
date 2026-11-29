@@ -53,7 +53,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(403).json({ error: 'moderator_access_required' })
     }
 
-    const functionUrl = `${supabaseUrl.replace(/\\/+$/, '')}/functions/v1/moderate`
+    const functionUrl = supabaseUrl.replace(/\/+$/, '') + '/functions/v1/moderate'
     const rateAllowed = await consumeApiRateLimit(adminClient, 'message-moderation:' + userData.user.id, 30, 60)
     if (rateAllowed === null) return res.status(503).json({ error: 'rate_limit_check_unavailable' })
     if (!rateAllowed) return res.status(429).json({ error: 'rate_limit_exceeded', retry_after_seconds: 60 })
@@ -61,7 +61,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${serviceRoleKey}`,
+        'Authorization': 'Bearer ' + serviceRoleKey,
       },
       body: JSON.stringify({ message_id: messageId }),
     })
