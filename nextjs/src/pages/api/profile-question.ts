@@ -1,5 +1,8 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { createClient } from '@supabase/supabase-js'
+import { consumeApiRateLimit } from '../../lib/rateLimit'
+
+export const config = { api: { bodyParser: { sizeLimit: '5kb' } } }
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   res.setHeader('Cache-Control', 'no-store')
@@ -22,6 +25,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (question.length < 3 || question.length > 500) return res.status(400).json({ error: 'invalid_question' })
 
     const db = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } })
+    const rateAllowed = await consumeApiRateLimit(db, 'profile-question:' + senderId, 5, 60)
+    if (rateAllowed === null) return res.status(503).json({ error: 'rate_limit_check_unavailable' })
+    if (!rateAllowed) return res.status(429).json({ error: 'rate_limit_exceeded', retry_after_seconds: 60 })
     const { data: profiles, error: profileError } = await db.from('profiles').select('id,display_name,username').in('id', [senderId, recipientId])
     if (profileError || profiles?.length !== 2) return res.status(404).json({ error: 'profile_not_found' })
 
