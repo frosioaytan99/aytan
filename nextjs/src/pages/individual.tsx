@@ -399,7 +399,7 @@ export default function IndividualPage() {
                 </div>
                 <div id="perchance-embedded-generator" style={{border:'1px solid rgba(124,58,237,.35)',borderRadius:12,overflow:'hidden'}}>
                   <div style={{padding:9,fontSize:12,display:'flex',justifyContent:'space-between',gap:8}}><b>Générateur Perchance</b><span>{perchanceReady?'Connecté':'Connexion…'}</span></div>
-                  <iframe ref={perchanceFrameRef} title="Générateur Perchance piloté par Weshbien2" src="https://perchance.org/natsevknzt?weshbien2=1" onLoad={pingPerchance} style={{display:'block',width:'100%',height:720,border:0,background:'#fff'}} allow="fullscreen; clipboard-read; clipboard-write"/>
+                  <iframe ref={perchanceFrameRef} title="Générateur Perchance piloté par Weshbien2" src="https://null.perchance.org/natsevknzt?weshbien2=1" onLoad={pingPerchance} style={{display:'block',width:'100%',height:720,border:0,background:'#fff'}} allow="fullscreen; clipboard-read; clipboard-write"/>
                 </div>
                 {perchanceLibraryImages.length>0&&<div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(120px,1fr))',gap:9}}>{perchanceLibraryImages.map((item:any,index:number)=>{const src=item.dataUrl||item.imageDataUrl||item.url;return src?<div key={item.id||index}><img src={src} alt={'Image Perchance '+(index+1)} style={{width:'100%',height:150,objectFit:'contain',borderRadius:8}}/><small>{item.prompt||'Image '+(index+1)}{item.seed?' · seed '+item.seed:''}</small></div>:null})}</div>}
                 <h3 style={{margin:'8px 0 0'}}>📨 Envoyer une image Perchance dans une discussion</h3>
