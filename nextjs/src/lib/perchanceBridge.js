@@ -4,7 +4,7 @@ const MAX_PERCHANCE_IMAGE_BYTES = 8 * 1024 * 1024
 const IMAGE_DATA_URL_RE = /^data:(image\/(?:jpeg|png|webp|gif));base64,([A-Za-z0-9+/]+={0,2})$/
 
 function parsePerchanceImageMessage(value) {
-  if (!value || typeof value !== 'object' || Array.isArray(value) || value.type !== 'weshbien2:perchance-image') {
+  if (!value || typeof value !== 'object' || Array.isArray(value) || !['weshbien2:perchance-image', 'image'].includes(value.type)) {
     return null
   }
 
