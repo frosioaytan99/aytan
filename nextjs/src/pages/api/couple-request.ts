@@ -58,7 +58,19 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const { data: existing, error: existingError } = await db.from('couple_requests').select('id,status,sender_id,recipient_id').or('and(sender_id.eq.'+uid+',recipient_id.eq.'+recipient+'),and(sender_id.eq.'+recipient+',recipient_id.eq.'+uid+')').order('created_at', { ascending: false }).limit(1).maybeSingle()
       if (existingError) return res.status(503).json({ error: 'request_status_check_failed' })
       if (existing?.status === 'accepted') return res.status(409).json({ error: 'already_couple' })
-      if (existing?.status === 'pending' && existing.sender_id !== uid) return res.status(409).json({ error: 'request_exists' })
+      // If both members have requested each other, treat the reciprocal request as mutual consent.
+      if (existing?.status === 'pending' && existing.sender_id !== uid) {
+        const { data: active, error: activeError } = await db.from('couple_requests').select('id').eq('status', 'accepted').or('sender_id.eq.'+uid+',recipient_id.eq.'+uid+',sender_id.eq.'+recipient+',recipient_id.eq.'+recipient).limit(1)
+        if (activeError) return res.status(503).json({ error: 'couple_status_check_failed' })
+        if (active?.length) return res.status(409).json({ error: 'already_in_couple' })
+        const { error: acceptError } = await db.from('couple_requests').update({ status: 'accepted', updated_at: new Date().toISOString() }).eq('id', existing.id).eq('status', 'pending')
+        if (acceptError) return res.status(503).json({ error: 'mutual_acceptance_failed' })
+        const { data: profile } = await db.from('profiles').select('display_name,username').eq('id', uid).maybeSingle()
+        const name = profile?.display_name || profile?.username || 'Un membre'
+        const { error: noticeError } = await db.from('notifications').insert({ user_id: existing.sender_id, actor_id: uid, type: 'couple_response', title: 'Vous êtes en couple 💞', body: name+' a également envoyé une demande. Vous êtes maintenant en couple.', link: '/profile?id='+uid })
+        if (noticeError) return res.status(503).json({ error: 'mutual_notification_failed', request_id: existing.id })
+        return res.status(200).json({ ok: true, status: 'accepted', mutual: true, request_id: existing.id })
+      }
       const requestId = existing?.status === 'pending' ? existing.id : null
       let rowId = requestId
       if (!rowId) {
