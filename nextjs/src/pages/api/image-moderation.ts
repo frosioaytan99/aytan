@@ -111,7 +111,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const { data: authData, error: authError } = await authClient.auth.getUser(token)
       if (authError || !authData.user) return res.status(401).json({ error: 'invalid_session' })
       if (authData.user.is_anonymous) return res.status(403).json({ error: 'guest_uploads_not_allowed' })
-      userId = userId
+      userId = authData.user.id
     }
 
     const rateAllowed = await consumeApiRateLimit(adminDb, 'image-moderation:' + userId, 6, 60)
