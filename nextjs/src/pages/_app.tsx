@@ -50,12 +50,12 @@ export default function App({ Component, pageProps }: AppProps) {
   const [authChecked, setAuthChecked] = useState(false)
   const [accountMenuOpen, setAccountMenuOpen] = useState(false)
   const router = useRouter()
-  const memberPage = router.pathname !== '/' && router.pathname !== '/auth' && router.pathname !== '/404'
+  const memberPage = router.pathname !== '/' && router.pathname !== '/auth' && router.pathname !== '/404' && router.pathname !== '/guide'
   const navItems = isAdmin ? [menuItems.find(item=>item[0]==='Administration')!, ...menuItems.filter(item=>item[0]!=='Administration')] : menuItems.filter(item=>item[0]!=='Administration')
 
   useEffect(() => {
     if (!router.isReady) return
-    const publicPaths = ['/', '/auth', '/404', '/reset-password', '/account-suspended']
+    const publicPaths = ['/', '/auth', '/404', '/reset-password', '/account-suspended', '/guide']
     if (publicPaths.includes(router.pathname)) {
       setAuthChecked(true)
       return
