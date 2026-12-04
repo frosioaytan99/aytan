@@ -25,7 +25,13 @@ The live Storage policies allowed authenticated users to upload chat attachments
 
 A new restrictive Storage policy now denies suspended authenticated users access to the `community-private`, `chat-attachments`, and legacy `community-photos` buckets. Other buckets are unaffected. Server-side service-role moderation workflows are unaffected.
 
-### 3. Tests added
+### 3. RLS and SECURITY DEFINER suspension gaps — fixed in branch
+
+- The live `photo_comments` SELECT policy used `USING (true)`, allowing every authenticated member to read comments attached to private photos. The migration replaces it with a visibility check against the actual profile/post photo, `can_view_member`, and account suspension status. The INSERT policy is aligned with the same photo visibility rules.
+- Several tables created after the original global suspension migration lacked restrictive suspension guards. The migration adds fail-closed guards to group chat membership/messages, individual posts/comments/likes, member statuses, message reactions, notification preferences, photo/profile views, push subscriptions, and legacy member imports.
+- The authenticated SECURITY DEFINER RPCs for group creation, community/group invitations, invite responses, and site-visit recording now check suspension inside the function. This prevents callers from bypassing API-route checks by invoking the RPC directly.
+
+### 4. Tests added
 
 Unit tests cover active, suspended, and failed/throwing suspension lookups. The existing GitHub Actions workflow runs lint, unit tests, TypeScript checks, and `npm audit --audit-level=high`. Results remain pending until GitHub runs the workflow for this pull request.
 
@@ -34,6 +40,8 @@ Unit tests cover active, suspended, and failed/throwing suspension lookups. The 
 | Severity | Finding | Evidence / status |
 |---|---|---|
 | High | Suspended accounts could call selected service-role API routes | Confirmed in source; corrected in this branch across member and staff service-role routes listed above. Continue checking every API route that uses a service-role client. |
+| High | Private-photo comments were readable by every authenticated member | Confirmed live `photo_comments` SELECT policy was `USING (true)`. Branch migration limits reads/inserts to comments on currently visible photos and blocks suspended accounts. Not applied to production. |
+| High | Group-chat and other newer social tables missed global suspension restrictions | Confirmed live policies allowed direct group-chat message inserts without a suspension check; several later-created tables also lacked restrictive suspension guards. Branch migration adds guards and hardens authenticated SECURITY DEFINER write RPCs. Not applied to production. |
 | High | Suspended accounts could directly access some Storage operations | Confirmed in live Storage RLS policies; restrictive guard added to this branch for private chat, private community, and legacy community media. Migration is **not applied** to production. |
 | Medium | Leaked Password Protection is disabled in Supabase Auth | Confirmed by Supabase security advisor. Enable in the Supabase Auth security settings after checking the user impact. Not changed here. |
 | Medium | Content Security Policy is report-only | `next.config.js` sends `Content-Security-Policy-Report-Only`, not an enforcing CSP. Its directives also allow broad HTTPS sources and unsafe inline/eval scripts. A nonce-based enforcing policy needs a compatibility pass before activation; not changed in this PR. |
@@ -61,7 +69,7 @@ Unit tests cover active, suspended, and failed/throwing suspension lookups. The 
 ## Next audit pass
 
 1. Review every API route that creates a service-role client, including report handling, profile/photo deletion, suspensions, role management, Perchance verification, and push delivery.
-2. Review every RLS policy and SQL grant for all exposed tables and Storage buckets, including legacy/public media.
+2. Continue reviewing every RLS policy and SQL grant for all exposed tables and Storage buckets, including legacy/public media; this pass corrected the confirmed photo-comment, group-chat, and later-created-table gaps.
 3. Inspect every Edge Function and all SECURITY DEFINER functions, with special attention to fixed search_path, authorization, and data returned. The deployed `moderate` function was inspected and its repository source aligned; no Edge Function was deployed.
 4. Reconcile repository migrations with the live Supabase migration history.
 5. Generate a dependency lockfile and run CI; review Dependabot/code-scanning/secret-scanning status and Railway/Supabase secret configuration without disclosing values.
