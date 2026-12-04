@@ -12,7 +12,7 @@ USING (
   OR NOT public.is_user_suspended((SELECT auth.uid()))
 )
 WITH CHECK (
-  bucket_id NOT IN ('community-private', 'chat-attachments')
+  bucket_id NOT IN ('community-private', 'chat-attachments', 'community-photos')
   OR NOT public.is_user_suspended((SELECT auth.uid()))
 );
 
