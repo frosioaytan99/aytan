@@ -74,3 +74,62 @@ Unit tests cover active, suspended, and failed/throwing suspension lookups. The 
 4. Reconcile repository migrations with the live Supabase migration history.
 5. Generate a dependency lockfile and run CI; review Dependabot/code-scanning/secret-scanning status and Railway/Supabase secret configuration without disclosing values.
 6. Design and test a nonce-based enforcing CSP before replacing report-only mode.
+
+
+## Correction 1 — private-message immutability
+
+### Confirmed vulnerability (read-only production inspection)
+
+The live `public.messages` table had several permissive UPDATE policies. PostgreSQL combines permissive policies with OR, so broad generic policies could authorize an UPDATE even when a more specific policy intended to restrict the row. The inspection identified:
+
+- `messages_update_guard`: allowed either participant to update the row.
+- `messages_sender_edit_own`: allowed the sender to update their own sent message.
+- `account_not_suspended` and `account_not_suspended_global`: broad permissive `FOR ALL` policies whose active-account predicate could independently authorize row updates.
+- `registered_users_only_update`: another permissive UPDATE policy that only excluded anonymous sessions.
+
+The SQL grants independently confirmed column-level UPDATE privileges:
+- `authenticated`: `body`, `is_read`, and `updated_at`.
+- `anon`: UPDATE on every column of `messages`.
+
+This combination explains why a recipient could alter message content and why a sender could potentially rewrite a sent message.
+
+### Branch-only correction
+
+Migration `20261204213000_harden_private_message_immutability.sql`:
+
+- Removes the broad sender/participant UPDATE policies.
+- Recreates the generic suspension and registered-user predicates as RESTRICTIVE policies, so they constrain access instead of granting it.
+- Revokes table-level and column-level UPDATE from `PUBLIC`, `anon`, and `authenticated`.
+- Grants `authenticated` UPDATE on `is_read` only.
+- Adds one recipient UPDATE policy requiring the caller to be the recipient and the resulting value to be `is_read = true`.
+- Keeps message SELECT, INSERT, and sender DELETE policies unchanged.
+
+No message rows are updated or deleted by the migration. It only changes grants and policies.
+
+### SECURITY DEFINER review
+
+The live `messages` table has two AFTER INSERT trigger functions:
+- `private.notify_message()`: inserts a notification.
+- `public.send_weshbien_message_push()`: sends the push notification.
+
+Neither trigger function is an UPDATE endpoint; neither is callable directly by `authenticated`. The trigger review found no SECURITY DEFINER function that exposes a direct authenticated message-content update path. `public.filter_disabled_notifications()` references the notification preference field `messages`, not the private-message table, and is not an update bypass.
+
+### Automated regression tests
+
+Added `supabase/tests/messages_immutability_test.sql` with 15 pgTAP assertions covering:
+- the retained `is_read` grant and revoked content/metadata grants;
+- revoked `anon` update grants;
+- recipient read marking and persistence;
+- recipient content editing and un-reading denied;
+- sender content editing and read-state manipulation denied;
+- unrelated user read-state update denied;
+- unchanged original message body;
+- no authenticated-executable SECURITY DEFINER function matching a direct message-table write.
+
+The tests are committed but have **not yet been executed against an isolated PostgreSQL/Supabase test database**. Therefore the database fix is prepared, not yet proven by a passing runtime test. It has not been applied to the live Supabase project.
+
+### Residual risks / validation before merge
+
+- Verify the existing frontend read-receipt request updates only `is_read`; any request that also sends `updated_at` must be adjusted because that column is intentionally immutable to client roles.
+- Run `supabase test db` against a clean local or disposable Supabase database after reconciling the known migration-history drift.
+- Review CI output before marking this PR ready.
