@@ -85,3 +85,133 @@ FOR ALL
 TO authenticated
 USING (NOT public.is_user_suspended((SELECT auth.uid())))
 WITH CHECK (NOT public.is_user_suspended((SELECT auth.uid())));
+
+
+-- Several later-created social tables were added after the original global
+-- suspended-account migration. Apply the same fail-closed restriction to them.
+DO $migration$
+DECLARE
+  table_name text;
+BEGIN
+  FOREACH table_name IN ARRAY ARRAY[
+    'group_chat_members',
+    'group_chat_messages',
+    'individual_post_comments',
+    'individual_post_likes',
+    'individual_posts',
+    'legacy_member_imports',
+    'member_statuses',
+    'message_reactions',
+    'notification_preferences',
+    'photo_views',
+    'profile_views',
+    'push_subscriptions'
+  ] LOOP
+    EXECUTE format('DROP POLICY IF EXISTS suspended_accounts_blocked ON public.%I', table_name);
+    EXECUTE format(
+      'CREATE POLICY suspended_accounts_blocked ON public.%I AS RESTRICTIVE FOR ALL TO authenticated USING (NOT public.is_user_suspended((SELECT auth.uid()))) WITH CHECK (NOT public.is_user_suspended((SELECT auth.uid())))',
+      table_name
+    );
+  END LOOP;
+END
+$migration$;
+
+-- SECURITY DEFINER RPCs remain callable by authenticated members, so enforce
+-- suspension inside the functions as well as in table RLS policies.
+CREATE OR REPLACE FUNCTION public.create_group_chat(p_name text)
+RETURNS uuid
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $function$
+declare v_id uuid;
+begin
+  if auth.uid() is null or public.is_user_suspended(auth.uid()) then
+    raise exception 'Compte suspendu ou session invalide.';
+  end if;
+  if char_length(trim(p_name)) not between 2 and 80 then
+    raise exception 'Nom de groupe invalide.';
+  end if;
+  insert into public.group_chats(name, created_by) values (trim(p_name), auth.uid()) returning id into v_id;
+  insert into public.group_chat_members(group_id, user_id, role) values (v_id, auth.uid(), 'admin');
+  return v_id;
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.invite_community_member(p_community_id uuid, p_user_id uuid)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $function$
+begin
+  if auth.uid() is null or public.is_user_suspended(auth.uid()) then
+    raise exception 'Compte suspendu ou session invalide.';
+  end if;
+  if not exists (select 1 from public.communities c where c.id = p_community_id and c.created_by = auth.uid())
+     and not exists (select 1 from public.community_members m where m.community_id = p_community_id and m.user_id = auth.uid() and m.role in ('admin','owner','moderator')) then
+    raise exception 'Tu ne peux pas inviter dans cette communauté.';
+  end if;
+  if not exists (select 1 from public.communities where id = p_community_id and is_private = true) then
+    raise exception 'Les invitations sont réservées aux communautés privées.';
+  end if;
+  insert into public.community_invites(community_id, invited_user_id, invited_by, status)
+  values (p_community_id, p_user_id, auth.uid(), 'pending')
+  on conflict (community_id, invited_user_id) do update
+    set invited_by = excluded.invited_by, status = 'pending', created_at = now();
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.invite_group_chat_member(p_group_id uuid, p_user_id uuid)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $function$
+begin
+  if auth.uid() is null or public.is_user_suspended(auth.uid()) then
+    raise exception 'Compte suspendu ou session invalide.';
+  end if;
+  if not exists (select 1 from public.group_chat_members where group_id = p_group_id and user_id = auth.uid() and role = 'admin') then
+    raise exception 'Seuls les administrateurs du groupe peuvent inviter.';
+  end if;
+  if p_user_id = auth.uid() then raise exception 'Tu es déjà dans ce groupe.'; end if;
+  insert into public.group_chat_members(group_id, user_id, role) values (p_group_id, p_user_id, 'member') on conflict do nothing;
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.respond_community_invite(p_invite_id uuid, p_accept boolean)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $function$
+declare v_community uuid;
+begin
+  if auth.uid() is null or public.is_user_suspended(auth.uid()) then
+    raise exception 'Compte suspendu ou session invalide.';
+  end if;
+  select community_id into v_community from public.community_invites
+  where id = p_invite_id and invited_user_id = auth.uid() and status = 'pending' for update;
+  if v_community is null then raise exception 'Invitation introuvable ou déjà traitée.'; end if;
+  update public.community_invites set status = case when p_accept then 'accepted' else 'declined' end where id = p_invite_id;
+  if p_accept then
+    insert into public.community_members(community_id, user_id, role) values (v_community, auth.uid(), 'member') on conflict do nothing;
+  end if;
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.record_site_visit()
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $function$
+begin
+  if auth.uid() is null or (auth.jwt() ->> 'is_anonymous') = 'true' or public.is_user_suspended(auth.uid()) then
+    return false;
+  end if;
+  insert into public.site_visits(user_id) values (auth.uid()) on conflict (user_id, visit_day) do nothing;
+  return true;
+end;
+$function$;
