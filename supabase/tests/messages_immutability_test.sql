@@ -115,5 +115,18 @@ SELECT is(
   'message body remains unchanged'
 );
 
+SELECT is(
+  (
+    SELECT count(*)::integer
+    FROM pg_proc p
+    JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE p.prosecdef
+      AND has_function_privilege('authenticated', p.oid, 'EXECUTE')
+      AND pg_get_functiondef(p.oid) ~* '\\m(insert|update|delete)\\M\\s+(into\\s+)?(public\\.)?messages\\M'
+  ),
+  0,
+  'no callable SECURITY DEFINER function can mutate messages'
+);
+
 SELECT * FROM finish();
 ROLLBACK;
