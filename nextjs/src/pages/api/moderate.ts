@@ -1,6 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { createClient } from '@supabase/supabase-js'
 import { consumeApiRateLimit } from '../../lib/rateLimit'
+import { getAccountStatus } from '../../lib/accountAccess'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
@@ -42,6 +43,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const adminClient = createClient(supabaseUrl, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     })
+    const accountStatus = await getAccountStatus(adminClient, userData.user.id)
+    if (accountStatus === 'unavailable') return res.status(503).json({ error: 'account_status_check_unavailable' })
+    if (accountStatus === 'suspended') return res.status(403).json({ error: 'account_suspended' })
+
     const { data: role, error: roleError } = await adminClient
       .from('user_roles')
       .select('role')
