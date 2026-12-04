@@ -1,5 +1,7 @@
 BEGIN;
 
+CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
+
 SELECT plan(15);
 
 -- Fixed UUIDs are safe because this test transaction is rolled back.
