@@ -14,12 +14,10 @@
 
 The following authenticated API routes used a service-role Supabase client but did not check `account_suspensions` before performing the operation:
 
-- `/api/image-moderation`
-- `/api/assistant`
-- `/api/forum-moderation`
-- `/api/moderate`
+- Member actions: `/api/image-moderation`, `/api/assistant`, `/api/forum-moderation`, `/api/moderate`, `/api/couple-request`, `/api/profile-question`, `/api/delete-community-photo`, and `/api/perchance-verification`.
+- Staff actions: the AI moderation/settings/archive endpoints, report handling, role management, suspension management, photo-transfer access, photo-moderation bypass, and email controls.
 
-A shared `getAccountStatus` helper now checks the suspension table. A suspended account receives HTTP 403. If the database lookup fails, the route fails closed with HTTP 503 rather than proceeding. The special Perchance transfer-token path remains governed by its existing dedicated approval checks.
+A shared `getAccountStatus` helper now checks the suspension table. A suspended account receives HTTP 403. If the database lookup fails, the route fails closed with HTTP 503 (or denies the admin helper) rather than proceeding. The guest-name bootstrap endpoint and read-only account-status/role-directory lookups were not blocked because they serve account setup or status visibility rather than privileged member actions. The special Perchance transfer-token path remains governed by its existing dedicated approval checks.
 
 ### 2. Direct storage access for suspended accounts — fixed in branch
 
@@ -35,8 +33,8 @@ Unit tests cover active, suspended, and failed/throwing suspension lookups. The 
 
 | Severity | Finding | Evidence / status |
 |---|---|---|
-| High | Suspended accounts could call selected service-role API routes | Confirmed in source; corrected in this branch for the four routes listed above. Continue checking every API route that uses a service-role client. |
-| High | Suspended accounts could directly access some Storage operations | Confirmed in live Storage RLS policies; restrictive guard added to this branch. Migration is **not applied** to production. |
+| High | Suspended accounts could call selected service-role API routes | Confirmed in source; corrected in this branch across member and staff service-role routes listed above. Continue checking every API route that uses a service-role client. |
+| High | Suspended accounts could directly access some Storage operations | Confirmed in live Storage RLS policies; restrictive guard added to this branch for private chat, private community, and legacy community media. Migration is **not applied** to production. |
 | Medium | Leaked Password Protection is disabled in Supabase Auth | Confirmed by Supabase security advisor. Enable in the Supabase Auth security settings after checking the user impact. Not changed here. |
 | Medium | Content Security Policy is report-only | `next.config.js` sends `Content-Security-Policy-Report-Only`, not an enforcing CSP. Its directives also allow broad HTTPS sources and unsafe inline/eval scripts. A nonce-based enforcing policy needs a compatibility pass before activation; not changed in this PR. |
 | Medium | Dependency install is not reproducible | No npm lockfile is tracked; CI uses `npm install` and package ranges. Generate and commit a lockfile, then use `npm ci`. |
