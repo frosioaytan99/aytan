@@ -6,7 +6,7 @@ const path = require('node:path')
 test('conversation UI does not offer or submit post-send message edits', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'pages', 'conversation.tsx'), 'utf8')
 
-  assert.doesNotMatch(source, /saveMessageEdit|editingId|editDraft|messageAction\(['"]edit['"]/)
+  assert.doesNotMatch(source, /saveMessageEdit|editingId|editDraft|messageAction\(['"]edit['"]|✎ Modifier/)
   assert.doesNotMatch(
     source,
     /\.from\(['"]messages['"]\)\.update\(\s*\{\s*(?:body|subject|attachment_path|attachment_type)\s*:/,
