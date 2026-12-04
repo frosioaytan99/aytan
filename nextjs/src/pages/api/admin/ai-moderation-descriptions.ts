@@ -1,5 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { createClient } from '@supabase/supabase-js'
+import { getAccountStatus } from '../../../lib/accountAccess'
 import sharp from 'sharp'
 
 const PROMPT = "Décris précisément et uniquement ce qui est objectivement visible : personnes sans tenter de les identifier, vêtements, objets, décor, texte lisible et actions observables. Explique les éléments visibles utiles à la compréhension de l’alerte, sans jugement. Ne déduis jamais l’identité, l’âge, l’origine, la santé ou les intentions. Signale les zones floues ou ambiguës. Réponds en français, de façon factuelle et concise."
@@ -56,6 +57,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const { data: authData, error: authError } = await auth.auth.getUser(token)
     if (authError || !authData.user) return res.status(401).json({ error: 'invalid_session' })
     const db = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } })
+    const accountStatus = await getAccountStatus(db, authData.user.id)
+    if (accountStatus === 'unavailable') return res.status(503).json({ error: 'account_status_check_unavailable' })
+    if (accountStatus === 'suspended') return res.status(403).json({ error: 'account_suspended' })
     const { data: role, error: roleError } = await db.from('user_roles').select('role').eq('user_id', authData.user.id).maybeSingle()
     if (roleError) return res.status(503).json({ error: 'role_check_failed' })
     if (!['admin', 'moderator'].includes(role?.role || '')) return res.status(403).json({ error: 'moderator_access_required' })
