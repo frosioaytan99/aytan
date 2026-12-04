@@ -54,7 +54,7 @@ Unit tests cover active, suspended, and failed/throwing suspension lookups. The 
 ## Authentication, messages, and secrets
 
 - API routes inspected validate bearer sessions with `auth.getUser`; moderator/admin routes also check the caller's role server-side.
-- Live message policies restrict reads to sender/recipient, enforce accepted friendship, prevent messaging across blocks, and restrict updates/deletes by participant role. No direct message-read bypass was confirmed in the inspected policies.
+- Live message SELECT policies restrict reads to participants and friendship/block rules. The initial UPDATE inspection found a permissive recipient read-receipt policy and a sender-edit policy; see Correction 1 below for the exact cause and branch-only fix.
 - No obvious literal API key/token was found by targeted repository code searches, and no tracked `.env` file was present in the tree inspected. This is **not** proof that secrets were never committed: Git history, Railway environment variables, Supabase Vault, and external provider dashboards were not fully scanned. Do not paste secret values into issues or PR comments; rotate any key known to have been exposed.
 - The service-role key is referenced by environment-variable name in server-side code. No `NEXT_PUBLIC_*` service-role variable was found in the inspected paths.
 
@@ -80,12 +80,11 @@ Unit tests cover active, suspended, and failed/throwing suspension lookups. The 
 
 ### Confirmed vulnerability (read-only production inspection)
 
-The live `public.messages` table had several permissive UPDATE policies. PostgreSQL combines permissive policies with OR, so broad generic policies could authorize an UPDATE even when a more specific policy intended to restrict the row. The inspection identified:
+The live `public.messages` table had two permissive UPDATE policies. PostgreSQL combines permissive policies with OR, and the recipient policy was not limited to a column. The inspection identified:
 
-- `messages_update_guard`: allowed either participant to update the row.
-- `messages_sender_edit_own`: allowed the sender to update their own sent message.
-- `account_not_suspended` and `account_not_suspended_global`: broad permissive `FOR ALL` policies whose active-account predicate could independently authorize row updates.
-- `registered_users_only_update`: another permissive UPDATE policy that only excluded anonymous sessions.
+- `messages_recipient_mark_read`: permissive for the recipient, but allowed UPDATE of every column that SQL privileges exposed.
+- `messages_sender_edit_own`: permissive for the sender, also allowing unrestricted UPDATE columns.
+- `messages_update_guard`, `account_not_suspended`, `account_not_suspended_global`, and `registered_users_only_update` were RESTRICTIVE policies in the inspected live state. They constrained eligible rows but did not independently grant UPDATE.
 
 The SQL grants independently confirmed column-level UPDATE privileges:
 - `authenticated`: `body`, `is_read`, and `updated_at`.
@@ -97,8 +96,8 @@ This combination explains why a recipient could alter message content and why a 
 
 Migration `20261204213000_harden_private_message_immutability.sql`:
 
-- Removes the broad sender/participant UPDATE policies.
-- Recreates the generic suspension and registered-user predicates as RESTRICTIVE policies, so they constrain access instead of granting it.
+- Removes `messages_sender_edit_own` and replaces `messages_recipient_mark_read` with a recipient-only read-receipt policy.
+- Recreates the existing suspension and registered-user checks as RESTRICTIVE policies. The new recipient policy preserves the active-account, not-blocked, and non-anonymous constraints from the former UPDATE guard.
 - Revokes table-level and column-level UPDATE from `PUBLIC`, `anon`, and `authenticated`.
 - Grants `authenticated` UPDATE on `is_read` only.
 - Adds one recipient UPDATE policy requiring the caller to be the recipient and the resulting value to be `is_read = true`.
@@ -126,10 +125,54 @@ Added `supabase/tests/messages_immutability_test.sql` with 15 pgTAP assertions c
 - unchanged original message body;
 - no authenticated-executable SECURITY DEFINER function matching a direct message-table write.
 
-The tests are committed but have **not yet been executed against an isolated PostgreSQL/Supabase test database**. Therefore the database fix is prepared, not yet proven by a passing runtime test. It has not been applied to the live Supabase project.
+The SQL tests are committed but have **not yet been executed against an isolated PostgreSQL/Supabase test database**. A separate Node test now verifies that the conversation UI no longer offers or submits message edits while preserving the `is_read` update. The database fix is prepared, not yet proven by a passing runtime test, and has not been applied to the live Supabase project.
 
 ### Residual risks / validation before merge
 
 - Verify the existing frontend read-receipt request updates only `is_read`; any request that also sends `updated_at` must be adjusted because that column is intentionally immutable to client roles.
 - Run `supabase test db` against a clean local or disposable Supabase database after reconciling the known migration-history drift.
 - Review CI output before marking this PR ready.
+
+
+## Correction 2 — remove post-send editing from the conversation UI
+
+The conversation page previously exposed an “Modifier” action to the sender and submitted:
+`UPDATE public.messages SET body = ..., updated_at = ...`.
+That UI path contradicted the desired immutable-message rule even though the database migration will reject it after deployment.
+
+Branch-only change in `nextjs/src/pages/conversation.tsx`:
+- Removed the edit state, editor UI, edit action, and `saveMessageEdit` request.
+- Preserved the recipient read-receipt request, which updates only `is_read`.
+- Kept sending, reading, reactions, replies, forwarding, reporting, and the sender's existing delete-for-everyone action unchanged.
+
+Added `nextjs/src/lib/messageImmutabilityUi.test.cjs` with two static regression assertions: no post-send edit path remains, and the read-receipt update remains.
+
+## Correction 3 — harden application SECURITY DEFINER search paths
+
+Read-only review of the production function catalog found application-owned `public` and `private` SECURITY DEFINER functions using `search_path=public`, `public, pg_temp`, or `pg_catalog, public`. The branch migration now sets their search_path to empty and qualifies the affected `can_view_member` calls. Trigger-only functions remain non-callable by client roles.
+
+The Supabase security advisor still reports 15 SECURITY DEFINER functions executable by `authenticated` and two public aggregate RPCs executable by `anon`. These are not automatically vulnerabilities:
+- Authenticated RPCs reviewed here check the caller identity, role, membership, or target visibility before returning data or performing a write.
+- `get_public_friend_count` and `get_public_friendship_activity` are intentionally public and filter out private profiles; the migration documents this contract.
+- The new `supabase/tests/security_definer_hardening_test.sql` contains five pgTAP assertions for fixed search paths and those public privacy filters.
+
+These SQL tests have not yet been executed on an isolated database.
+
+## Correction 4 — close a Storage policy gap in the branch migration
+
+Reviewing the proposed suspension guard found that its `WITH CHECK` clause initially omitted the legacy `community-photos` bucket. This would have left a suspended-account write path for that bucket. The branch migration was corrected so both `USING` and `WITH CHECK` cover all three buckets: `community-private`, `chat-attachments`, and `community-photos`.
+
+## Migration history drift — rollout blocker
+
+A fresh read-only Supabase migration listing reports 66 applied production migrations, from `20261114201935_aytan_schema` through `20261129154840_preserve_public_profile_privacy_in_aggregate_rpcs`. The repository does not contain the corresponding historical files under `supabase/migrations`; the last two production migration paths checked are absent from the branch. The legacy `sql/schema.sql` and `sql/rls_policies.sql` are not a complete replacement for that history.
+
+Added `supabase/MIGRATION_RECONCILIATION.md` with the exact issue and safe recovery sequence. No development branch existed in Supabase; none was created because branch compute may incur a charge and the user has a zero-budget constraint. Do not replay or apply these migrations until history is reconciled.
+
+## Remaining work that cannot safely be completed in this branch alone
+
+- **Leaked Password Protection:** Supabase Auth reports it disabled. Enabling it is a project Auth setting, not a SQL migration; it has not been changed in production.
+- **CSP:** `nextjs/next.config.js` remains in Report-Only mode. The Pages Router includes an inline JSON-LD script and static pages; moving directly to nonce enforcement without reviewing every page, script, embed, and cache path could break rendering. Keep report-only until a full compatibility pass is done.
+- **Dependency lockfile:** `nextjs/package-lock.json` is absent. A correct lockfile must be generated with npm against the exact dependency tree; it was not fabricated.
+- **GitHub main protection:** the repository reported `main` unprotected in the earlier inspection. No branch protection setting was changed.
+- **SQL test execution:** no Supabase development branch or isolated local database is available in this session. pgTAP files are prepared but remain unexecuted.
+
