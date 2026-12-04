@@ -122,10 +122,10 @@ SELECT is(
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE p.prosecdef
       AND has_function_privilege('authenticated', p.oid, 'EXECUTE')
-      AND pg_get_functiondef(p.oid) ~* '(insert|update|delete)[[:space:]]+(into[[:space:]]+)?(public[.])?messages'
+      AND pg_get_functiondef(p.oid) ~* '(insert[[:space:]]+into|update|delete[[:space:]]+from)[[:space:]]+(public[.])?messages'
   ),
   0,
-  'no callable SECURITY DEFINER function can mutate messages'
+  'no client-callable SECURITY DEFINER function contains direct DML against messages'
 );
 
 SELECT * FROM finish();
