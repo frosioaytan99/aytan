@@ -6,8 +6,9 @@
 -- Root cause observed in production (read-only inspection):
 -- - authenticated had column UPDATE on body, is_read and updated_at;
 -- - anon had column UPDATE on every messages column;
--- - several permissive UPDATE/ALL policies combined with OR, including
---   messages_update_guard, sender_edit_own and generic account/registered rules.
+-- - permissive messages_sender_edit_own and messages_recipient_mark_read policies
+--   allowed participants to update unrestricted columns. The other UPDATE guards
+--   were restrictive and are represented by the replacement recipient policy.
 --
 -- Only the recipient may set is_read = true. No client role can edit message
 -- content or message identity/metadata after insertion.
