@@ -1,5 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { createClient } from '@supabase/supabase-js'
+import { getAccountStatus } from '../../../lib/accountAccess'
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   res.setHeader('Cache-Control', 'no-store')
@@ -23,6 +24,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (authError || !authData.user) return res.status(401).json({ error: 'invalid_session' })
 
     const db = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } })
+    const accountStatus = await getAccountStatus(db, authData.user.id)
+    if (accountStatus === 'unavailable') return res.status(503).json({ error: 'account_status_check_unavailable' })
+    if (accountStatus === 'suspended') return res.status(403).json({ error: 'account_suspended' })
     const { data: role, error: roleError } = await db.from('user_roles').select('role').eq('user_id', authData.user.id).maybeSingle()
     if (roleError) return res.status(503).json({ error: 'role_check_failed' })
     if (!role || !['admin', 'moderator'].includes(role.role)) return res.status(403).json({ error: 'staff_access_required' })
