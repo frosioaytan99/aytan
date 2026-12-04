@@ -1,6 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { createClient } from '@supabase/supabase-js'
 import { consumeApiRateLimit } from '../../lib/rateLimit'
+import { getAccountStatus } from '../../lib/accountAccess'
 import sharp from 'sharp'
 import { createHash, randomUUID, timingSafeEqual } from 'crypto'
 
@@ -124,6 +125,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         const verified = ageEligible && (role?.role === 'admin' || Boolean(approved))
         if (!verified) return res.status(403).json({ error: 'perchance_transfer_access_denied' })
       }
+    }
+
+    if (!isPerchanceToken) {
+      const accountStatus = await getAccountStatus(adminDb, userId)
+      if (accountStatus === 'unavailable') return res.status(503).json({ error: 'account_status_check_unavailable' })
+      if (accountStatus === 'suspended') return res.status(403).json({ error: 'account_suspended' })
     }
 
     const rateAllowed = await consumeApiRateLimit(adminDb, 'image-moderation:' + userId, 6, 60)

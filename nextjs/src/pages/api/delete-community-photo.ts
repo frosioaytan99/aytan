@@ -1,5 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { createClient } from '@supabase/supabase-js'
+import { getAccountStatus } from '../../lib/accountAccess'
 
 const PREFIX = 'private-media:'
 const BUCKET = 'community-private'
@@ -43,6 +44,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (authError || !authData.user || authData.user.is_anonymous) return res.status(401).json({ error: 'invalid_session' })
     const requesterId = authData.user.id
     const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } })
+    const accountStatus = await getAccountStatus(admin, requesterId)
+    if (accountStatus === 'unavailable') return res.status(503).json({ error: 'account_status_check_unavailable' })
+    if (accountStatus === 'suspended') return res.status(403).json({ error: 'account_suspended' })
     const { data: roleRow, error: roleError } = await admin.from('user_roles').select('role').eq('user_id', requesterId).in('role', ['admin','moderator']).maybeSingle()
     if (roleError) return res.status(500).json({ error: 'role_check_failed' })
     const canModerate = Boolean(roleRow)

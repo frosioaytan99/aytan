@@ -1,5 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { createClient } from '@supabase/supabase-js'
+import { getAccountStatus } from '../../lib/accountAccess'
 import { consumeApiRateLimit } from '../../lib/rateLimit'
 
 export const config = { api: { bodyParser: { sizeLimit: '10kb' } } }
@@ -19,6 +20,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const { data: authData, error: authError } = await auth.auth.getUser(token)
     if (authError || !authData.user) return res.status(401).json({ error: 'invalid_session' })
     const db = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } })
+    const accountStatus = await getAccountStatus(db, authData.user.id)
+    if (accountStatus === 'unavailable') return res.status(503).json({ error: 'account_status_check_unavailable' })
+    if (accountStatus === 'suspended') return res.status(403).json({ error: 'account_suspended' })
     const uid = authData.user.id
     const rateAllowed = await consumeApiRateLimit(db, 'couple-request:' + uid, 12, 60)
     if (rateAllowed === null) return res.status(503).json({ error: 'rate_limit_check_unavailable' })
