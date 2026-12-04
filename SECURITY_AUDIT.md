@@ -33,7 +33,7 @@ A new restrictive Storage policy now denies suspended authenticated users access
 
 ### 4. Tests added
 
-Unit tests cover active, suspended, and failed/throwing suspension lookups. The existing GitHub Actions workflow runs lint, unit tests, TypeScript checks, and `npm audit --audit-level=high`. Results remain pending until GitHub runs the workflow for this pull request.
+Unit tests cover active, suspended, and failed/throwing suspension lookups. The latest GitHub Actions run on the current code commit completed successfully: ESLint, unit tests, TypeScript check, and `npm audit --audit-level=high` all passed. SQL pgTAP tests are separate and remain unexecuted.
 
 ## Findings and follow-up work
 
@@ -63,7 +63,7 @@ Unit tests cover active, suspended, and failed/throwing suspension lookups. The 
 - Branch only: `security-fixes`; `main` has not been modified.
 - No production database migration was applied.
 - No Railway deployment was triggered.
-- Automated CI results must be checked on the PR before merge.
+- Latest GitHub Actions run for this branch passed ESLint, unit tests, TypeScript, and dependency audit; SQL pgTAP remains unexecuted.
 - Railway deployment state: no new deployment confirmed; the existing production deployment was not changed by this audit.
 
 ## Next audit pass
