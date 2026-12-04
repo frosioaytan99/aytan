@@ -215,3 +215,75 @@ begin
   return true;
 end;
 $function$;
+
+
+-- Harden application-owned SECURITY DEFINER functions against search_path
+-- shadowing. All object references in these functions are schema-qualified.
+ALTER FUNCTION public.can_view_member(uuid) SET search_path = '';
+ALTER FUNCTION public.get_site_stats() SET search_path = '';
+ALTER FUNCTION public.is_community_member(uuid) SET search_path = '';
+ALTER FUNCTION public.is_user_suspended(uuid) SET search_path = '';
+
+CREATE OR REPLACE FUNCTION public.get_photo_view_count(target_photo_url text, target_owner uuid)
+RETURNS bigint
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $function$
+begin
+  if auth.uid() is null or not public.can_view_member(target_owner) then
+    return 0;
+  end if;
+  return (
+    select count(*)
+    from public.photo_views
+    where photo_url = target_photo_url
+      and owner_id = target_owner
+  );
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.get_profile_view_count(target_profile uuid)
+RETURNS bigint
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $function$
+begin
+  if auth.uid() is null or not public.can_view_member(target_profile) then
+    return 0;
+  end if;
+  return (
+    select count(*)
+    from public.profile_views
+    where profile_id = target_profile
+  );
+end;
+$function$;
+
+-- Trigger-only functions have no direct client EXECUTE grants. Their bodies use
+-- schema-qualified table references, so pg_catalog-only resolution is sufficient.
+ALTER FUNCTION public.notify_followers_of_new_forum_topic() SET search_path = '';
+ALTER FUNCTION public.notify_followers_of_new_gallery_photos() SET search_path = '';
+ALTER FUNCTION public.notify_followers_of_new_post() SET search_path = '';
+ALTER FUNCTION public.notify_followers_of_new_question() SET search_path = '';
+ALTER FUNCTION public.notify_profile_like() SET search_path = '';
+ALTER FUNCTION public.notify_moderation_staff_on_ai_flag() SET search_path = '';
+ALTER FUNCTION public.notify_moderation_staff_on_report() SET search_path = '';
+
+ALTER FUNCTION private.notify_forum_reply() SET search_path = '';
+ALTER FUNCTION private.notify_friend_accepted() SET search_path = '';
+ALTER FUNCTION private.notify_friend_request() SET search_path = '';
+ALTER FUNCTION private.notify_message() SET search_path = '';
+ALTER FUNCTION private.notify_post_comment() SET search_path = '';
+ALTER FUNCTION private.notify_post_like() SET search_path = '';
+
+-- These two SECURITY DEFINER RPCs are intentionally public: they return only
+-- aggregate counts for public profiles and recent accepted links between public
+-- profiles. Their definitions explicitly filter out private profiles and blocks.
+COMMENT ON FUNCTION public.get_public_friend_count(uuid) IS
+  'Intentionally public aggregate: returns a friend count only for non-private profiles.';
+COMMENT ON FUNCTION public.get_public_friendship_activity() IS
+  'Intentionally public activity feed: returns accepted friendships only when both profiles are public and neither direction is blocked.';
