@@ -56,7 +56,7 @@ export default function ConversationPage(){
   if(before)setMessages(current=>[...rows.filter(row=>!current.some(item=>item.id===row.id)),...current])
   else setMessages(rows)
   const unreadIds=rows.filter(m=>m.recipient===a&&!m.is_read).map(m=>m.id)
-  if(unreadIds.length){const {data:updated,error:readError}=await supabase.from('messages').update({is_read:true}).in('id',unreadIds).eq('recipient',a).select('id');if(!readError){setMessages(current=>current.map(m=>unreadIds.includes(m.id)?{...m,is_read:true}:m));if(typeof window!=='undefined')window.dispatchEvent(new Event('weshbien:messages-read'))}else{setStatus('Impossible de marquer les messages comme lus. Réessaie.')}}
+  if(unreadIds.length){const {data:updated,error:readError}=await supabase.rpc('mark_messages_read',{p_message_ids:unreadIds});if(!readError){setMessages(current=>current.map(m=>unreadIds.includes(m.id)?{...m,is_read:true}:m));if(typeof window!=='undefined')window.dispatchEvent(new Event('weshbien:messages-read'))}else{setStatus('Impossible de marquer les messages comme lus. Réessaie.')}}
  }
  async function restoreHiddenMessages(){
   const targetPhotoId='e24f4c75-c75c-415d-abf7-a18563bb2d7d'
