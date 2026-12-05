@@ -44,9 +44,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   // Check availability for a friendly response. The unique Appwrite index remains
   // the final race-safe protection when two registrations arrive simultaneously.
+  const usernameQuery = `equal("username", [${JSON.stringify(username)}])`
   const existing = await appwriteServerRequest(
     config,
-    `tablesdb/${encodeURIComponent(databaseId)}/tables/profiles/rows?queries[]=${encodeURIComponent(JSON.stringify({ method: 'equal', attribute: 'username', values: [username] }))}`,
+    `tablesdb/${encodeURIComponent(databaseId)}/tables/profiles/rows?queries[]=${encodeURIComponent(usernameQuery)}`,
     { useApiKey: true },
   )
   if (!existing.ok) return res.status(503).json({ error: 'appwrite_profile_store_unavailable' })
