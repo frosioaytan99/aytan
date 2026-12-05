@@ -112,8 +112,8 @@ export default function AuthPage() {
             const fallback = await fallbackResponse.json().catch(() => null)
             if (fallbackResponse.ok && fallback?.accountCreated) {
               setMessage(fallback.verificationEmailSent
-                ? "Compte créé avec le système de secours. Vérifie ton adresse e-mail. La connexion et l'accès au site par Appwrite seront activés dans une prochaine étape."
-                : "Compte créé avec le système de secours, mais l'e-mail de vérification n'a pas été confirmé. La connexion Appwrite n'est pas encore activée.")
+                ? "Compte créé avec le système de secours. Vérifie ton adresse e-mail. Tu pourras ensuite te connecter à ton espace de secours ; les fonctions membres restent temporairement indisponibles."
+                : "Compte créé avec le système de secours, mais l'e-mail de vérification n'a pas été confirmé. La connexion sera possible après validation de ton adresse.")
             } else if (fallbackResponse.status === 409) {
               setMessage("Cette adresse e-mail ou cet identifiant existe déjà dans le système de secours. Essaie un autre identifiant ou adresse.")
             } else {
