@@ -1,6 +1,8 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { createClient } from '@supabase/supabase-js'
 import { consumeApiRateLimit } from '../../lib/rateLimit'
+import { createHash } from 'crypto'
+import { findSuspiciousLinkReason, normalizeSpamContent } from '../../lib/spamGuard'
 
 export const config = { api: { bodyParser: { sizeLimit: '5kb' } } }
 
@@ -23,11 +25,17 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const question = typeof req.body?.question === 'string' ? req.body.question.trim() : ''
     if (!/^[0-9a-f-]{36}$/i.test(recipientId) || recipientId === senderId) return res.status(400).json({ error: 'invalid_recipient' })
     if (question.length < 3 || question.length > 500) return res.status(400).json({ error: 'invalid_question' })
+    const suspiciousLinkReason = findSuspiciousLinkReason(question)
+    if (suspiciousLinkReason) return res.status(400).json({ error: 'suspicious_link', message: 'Cette question contient un lien à risque. Vérifie-le avant de l’envoyer.' })
 
     const db = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } })
     const rateAllowed = await consumeApiRateLimit(db, 'profile-question:' + senderId, 5, 60)
     if (rateAllowed === null) return res.status(503).json({ error: 'rate_limit_check_unavailable' })
     if (!rateAllowed) return res.status(429).json({ error: 'rate_limit_exceeded', retry_after_seconds: 60 })
+    const fingerprint = createHash('sha256').update(normalizeSpamContent(question)).digest('hex')
+    const duplicateAllowed = await consumeApiRateLimit(db, 'profile-question-duplicate:' + senderId + ':' + fingerprint, 2, 600)
+    if (duplicateAllowed === null) return res.status(503).json({ error: 'spam_check_unavailable' })
+    if (!duplicateAllowed) return res.status(429).json({ error: 'repeated_question', message: 'Tu as déjà envoyé cette question récemment. Modifie-la avant de la renvoyer.', retry_after_seconds: 600 })
     const { data: profiles, error: profileError } = await db.from('profiles').select('id,display_name,username').in('id', [senderId, recipientId])
     if (profileError || profiles?.length !== 2) return res.status(404).json({ error: 'profile_not_found' })
 
