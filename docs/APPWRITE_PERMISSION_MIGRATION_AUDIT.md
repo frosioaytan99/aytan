@@ -102,3 +102,29 @@ Il ne faut pas ouvrir globalement les tables ou les buckets. Les conditions RLS 
 ## Décision de sécurité
 
 Aucune permission Appwrite n'a été élargie pendant cet audit. Le nouveau point d'entrée de connexion est un socle serveur uniquement ; il ne signifie pas que les données du site sont déjà utilisables avec Appwrite. Le basculement reste désactivé.
+
+
+## Stockage Appwrite préparé après vérification des quotas
+
+Le projet Appwrite n'autorise qu'un seul bucket sur le plan actuel. La création de `community-private` et `chat-attachments` séparés a été refusée par la limite du plan ; aucun abonnement payant n'a été activé.
+
+Le bucket existant a donc été configuré sans ouvrir l'accès :
+- ID conservé : `community-photos`
+- nom : `Weshbien2 private media`
+- permissions du bucket : aucune
+- sécurité par fichier : activée
+- chiffrement et antivirus : activés
+- transformations d'images : activées
+- extensions autorisées : union des formats image, audio et vidéo utilisés par Supabase
+- taille maximale : 50 000 000 octets, limite Appwrite actuelle
+
+Le bucket a été vérifié vide après modification. Aucun fichier n'a été transféré ni supprimé.
+
+Les trois espaces logiques doivent utiliser des dossiers distincts dans ce bucket :
+- `community-photos/`
+- `community-private/`
+- `chat-attachments/`
+
+Les permissions seront attribuées au niveau du fichier selon la logique des politiques Supabase. Comme le bucket n'accorde aucun accès par défaut, aucune photo n'est devenue publique.
+
+**Écart de taille :** le bucket Supabase `chat-attachments` autorise 52 428 800 octets (50 MiB), alors que la limite maximale Appwrite est 50 000 000 octets. Les fichiers dépassant la limite Appwrite devront être refusés ou redimensionnés avant transfert ; cet écart devra être communiqué dans le parcours d'envoi.
