@@ -55,7 +55,7 @@ export async function appwriteServerRequest(
   config: AppwriteServerConfig,
   path: string,
   options: {
-    method?: 'GET' | 'POST' | 'PUT' | 'DELETE'
+    method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
     body?: Record<string, unknown>
     sessionSecret?: string
     useApiKey?: boolean
