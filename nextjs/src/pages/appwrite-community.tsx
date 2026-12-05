@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { CSSProperties, FormEvent } from 'react'
 import { useRouter } from 'next/router'
 import Link from 'next/link'
 
@@ -64,7 +65,7 @@ export default function AppwriteCommunityPage() {
     if (!window.confirm('Retirer cette personne de tes amis ?')) return
     await act(row.id,()=>communityAction({action:'remove_friend',request_id:row.id}))
   }
-  async function send(e:React.FormEvent) {
+  async function send(e:FormEvent) {
     e.preventDefault()
     if (!target || !draft.trim()) return
     await act('send',async()=>{ await communityAction({action:'send_message',target_id:target,message:draft.trim()}); setDraft('') })
@@ -117,7 +118,7 @@ export default function AppwriteCommunityPage() {
   </main>
 }
 
-const panelStyle:React.CSSProperties={background:'#171725e8',border:'1px solid #8b5cf633',borderRadius:18,padding:20,boxShadow:'0 16px 50px #0005'}
+const panelStyle:CSSProperties={background:'#171725e8',border:'1px solid #8b5cf633',borderRadius:18,padding:20,boxShadow:'0 16px 50px #0005'}
 const headingStyle:React.CSSProperties={fontSize:19,margin:'0 0 14px'}
 const mutedStyle:React.CSSProperties={color:'#a5b4c8',fontSize:13}
 const itemStyle:React.CSSProperties={display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,padding:'12px 0',borderBottom:'1px solid #ffffff18'}
