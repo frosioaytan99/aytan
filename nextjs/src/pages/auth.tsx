@@ -16,6 +16,18 @@ export default function AuthPage() {
   const [message, setMessage] = useState('')
   const [loading, setLoading] = useState(false)
   const [guestLoading, setGuestLoading] = useState(false)
+  const [googleLoading, setGoogleLoading] = useState(false)
+
+  async function signInWithGoogle() {
+    if (googleLoading || loading || guestLoading) return
+    setGoogleLoading(true)
+    setMessage('')
+    const { error } = await supabase.auth.signInWithOAuth({ provider: 'google' })
+    if (error) {
+      setMessage('Connexion Google impossible : ' + error.message)
+      setGoogleLoading(false)
+    }
+  }
 
 
   async function continueAsGuest() {
@@ -168,6 +180,7 @@ export default function AuthPage() {
           </>}
           <button type="submit" disabled={loading}>{loading ? 'Patiente…' : mode === 'login' ? 'Me connecter →' : mode === 'signup' ? 'Créer mon compte →' : 'Envoyer le lien →'}</button>
         </form>
+        {mode === 'login' && <button type="button" className="auth-guest-button" onClick={signInWithGoogle} disabled={googleLoading || loading || guestLoading}>{googleLoading ? 'Redirection vers Google…' : 'Continuer avec Google'}</button>}
         {mode === 'login' && <p><button type="button" className="auth-link-button" onClick={() => { setMode('forgot'); setMessage('') }}>Mot de passe oublié ?</button></p>}
         {mode === 'forgot' && <p><button type="button" className="auth-link-button" onClick={() => { setMode('login'); setMessage('') }}>← Retour à la connexion</button></p>}
         {message && <p className="auth-message" role="status">{message}</p>}
