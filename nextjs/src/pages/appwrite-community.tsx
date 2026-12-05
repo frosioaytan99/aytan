@@ -22,6 +22,7 @@ export default function AppwriteCommunityPage() {
   const [error,setError] = useState('')
   const [busy,setBusy] = useState('')
   const [target,setTarget] = useState('')
+  const [friendUsername,setFriendUsername] = useState('')
   const [draft,setDraft] = useState('')
 
   const load = useCallback(async () => {
@@ -88,6 +89,13 @@ export default function AppwriteCommunityPage() {
         <section style={{...panelStyle,marginBottom:18}}>
           <h2 style={headingStyle}>Demandes reçues ({incoming.length})</h2>
           {incoming.length===0?<p style={mutedStyle}>Aucune demande en attente.</p>:incoming.map(row=><div key={row.id} style={itemStyle}><div><strong>{row.person?.display_name||row.person?.username||'Membre'}</strong><div style={mutedStyle}>@{row.person?.username||'membre'}</div></div><div style={{display:'flex',gap:8}}><button style={buttonStyle} disabled={!!busy} onClick={()=>void answer(row,'accepted')}>Accepter</button><button style={buttonStyle} disabled={!!busy} onClick={()=>void answer(row,'declined')}>Refuser</button></div></div>)}
+        </section>
+        <section style={{...panelStyle,marginBottom:18}}>
+          <h2 style={headingStyle}>Ajouter un ami</h2>
+          <form onSubmit={e=>{e.preventDefault();if(!friendUsername.trim())return;void act('friend',async()=>{await communityAction({action:'request_friend',target_username:friendUsername.trim()});setFriendUsername('')})}} style={{display:'flex',gap:10,flexWrap:'wrap'}}>
+            <input value={friendUsername} onChange={e=>setFriendUsername(e.target.value)} maxLength={20} placeholder="Pseudo du membre" style={{...fieldStyle,flex:'1 1 220px'}}/>
+            <button type="submit" style={buttonStyle} disabled={!!busy||!friendUsername.trim()}>{busy==='friend'?'Envoi…':'Envoyer une demande'}</button>
+          </form>
         </section>
         <section style={{...panelStyle,marginBottom:18}}>
           <h2 style={headingStyle}>Mes amis ({friends.length})</h2>
