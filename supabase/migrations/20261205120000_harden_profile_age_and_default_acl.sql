@@ -29,8 +29,9 @@ execute function public.prevent_self_age_change();
 
 revoke execute on function public.prevent_self_age_change() from public, anon, authenticated;
 
--- Fail closed for objects created later by either migration/object owner.
--- Existing table/function grants are not changed by ALTER DEFAULT PRIVILEGES.
+-- Fail closed for future objects created by postgres in the exposed public schema.
+-- The connected postgres role is not a member of supabase_admin, so it cannot
+-- alter that role's default privileges. Existing grants are not changed here.
 alter default privileges for role postgres in schema public
   revoke all on tables from anon, authenticated;
 alter default privileges for role postgres in schema public
@@ -38,12 +39,6 @@ alter default privileges for role postgres in schema public
 alter default privileges for role postgres in schema public
   revoke execute on functions from public, anon, authenticated;
 
-alter default privileges for role supabase_admin in schema public
-  revoke all on tables from anon, authenticated;
-alter default privileges for role supabase_admin in schema public
-  revoke all on sequences from anon, authenticated;
-alter default privileges for role supabase_admin in schema public
-  revoke execute on functions from public, anon, authenticated;
 
 -- Keep the public friend-count RPC, but do not count relationships that are
 -- blocked by either participant. Its output remains aggregate-only and only
