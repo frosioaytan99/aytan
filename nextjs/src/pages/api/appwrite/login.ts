@@ -36,7 +36,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(401).json({ error: 'invalid_credentials' })
     }
     if (result.status === 429) return res.status(429).json({ error: 'too_many_attempts' })
-    return res.status(503).json({ error: 'appwrite_auth_unavailable' })
+    const upstreamType = typeof result.data?.type === 'string' && /^[a-z0-9_]{1,80}$/i.test(result.data.type)
+      ? result.data.type
+      : 'unknown'
+    return res.status(503).json({
+      error: 'appwrite_auth_unavailable',
+      upstreamStatus: result.status,
+      upstreamType,
+      upstreamCode: typeof result.data?.code === 'number' ? result.data.code : null,
+    })
   }
   if (typeof result.data?.secret !== 'string' || typeof result.data?.expire !== 'string') {
     return res.status(503).json({ error: 'invalid_session_response' })

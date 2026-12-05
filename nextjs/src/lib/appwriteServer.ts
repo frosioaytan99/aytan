@@ -17,9 +17,21 @@ export function getAppwriteServerConfig(requireApiKey = true): AppwriteServerCon
   // Appwrite Cloud projects must use their regional endpoint. The unqualified
   // cloud.appwrite.io host is not the Frankfurt endpoint for this project.
   const configuredEndpoint = (process.env.APPWRITE_ENDPOINT || 'https://fra.cloud.appwrite.io/v1').trim()
-  const endpoint = configuredEndpoint
-    .replace(/^https:\/\/cloud\.appwrite\.io(?=\/|$)/i, 'https://fra.cloud.appwrite.io')
-    .replace(/\/+$/, '')
+  let endpoint = ''
+  try {
+    const parsedEndpoint = new URL(configuredEndpoint)
+    if (parsedEndpoint.protocol !== 'https:') return null
+    if (parsedEndpoint.hostname.toLowerCase() === 'cloud.appwrite.io') {
+      parsedEndpoint.hostname = 'fra.cloud.appwrite.io'
+    }
+    const cleanPath = parsedEndpoint.pathname.replace(/\/+$/, '')
+    parsedEndpoint.pathname = cleanPath.endsWith('/v1') ? cleanPath : `${cleanPath}/v1`
+    parsedEndpoint.search = ''
+    parsedEndpoint.hash = ''
+    endpoint = parsedEndpoint.toString().replace(/\/+$/, '')
+  } catch {
+    return null
+  }
   const projectId = process.env.APPWRITE_PROJECT_ID?.trim() || DEFAULT_APPWRITE_PROJECT_ID
   const apiKey = process.env.APPWRITE_API_KEY?.trim() || ''
   if (!endpoint || !projectId || (requireApiKey && !apiKey)) return null
