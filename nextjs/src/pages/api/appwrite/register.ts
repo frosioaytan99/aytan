@@ -1,6 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 import {
   appwriteServerRequest,
+  getAppwriteDatabaseId,
   getAppwriteServerConfig,
   isSameOriginRequest,
 } from '../../../lib/appwriteServer'
@@ -33,7 +34,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (!validBody(req.body)) return res.status(400).json({ error: 'invalid_registration_data' })
 
   const config = getAppwriteServerConfig()
-  const databaseId = process.env.APPWRITE_DATABASE_ID?.trim()
+  const databaseId = getAppwriteDatabaseId()
   if (!config || !databaseId) return res.status(503).json({ error: 'appwrite_registration_not_configured' })
 
   const email = req.body.email.trim().toLowerCase()
