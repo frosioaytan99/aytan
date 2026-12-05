@@ -2,7 +2,7 @@ import type { NextApiRequest, NextApiResponse } from 'next'
 import { createClient } from '@supabase/supabase-js'
 import { consumeApiRateLimit } from '../../lib/rateLimit'
 import { createHash } from 'crypto'
-import { normalizeSpamContent } from '../../lib/spamGuard'
+import { findSuspiciousLinkReason, normalizeSpamContent } from '../../lib/spamGuard'
 
 export const config = { api: { bodyParser: { sizeLimit: '12kb' } } }
 
@@ -36,16 +36,35 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (userError || !userData.user) return res.status(401).json({ error: 'invalid_session' })
 
     const db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } })
-    const rateAllowed = await consumeApiRateLimit(db, 'forum-moderation:' + userData.user.id, 12, 60)
+    const rateAllowed = await consumeApiRateLimit(db, 'community-moderation:' + userData.user.id, 12, 60)
     if (rateAllowed === null) return res.status(503).json({ error: 'rate_limit_check_unavailable' })
-    if (!rateAllowed) return res.status(429).json({ error: 'rate_limit_exceeded', retry_after_seconds: 60 })
+    if (!rateAllowed) return res.status(429).json({ error: 'rate_limit_exceeded', message: 'Tu publies trop rapidement. Attends une minute avant de réessayer.', retry_after_seconds: 60 })
+
+    const suspiciousLinkReason = findSuspiciousLinkReason(content)
+    if (suspiciousLinkReason) {
+      const { error: linkLogError } = await db.from('ai_moderation_logs').insert({
+        user_id: userData.user.id,
+        content,
+        allowed: false,
+        flagged: true,
+        categories: { spam: true, suspicious_link: true },
+        category_scores: {},
+        decision: 'automatic',
+        context: { source: 'community_moderation', reason: suspiciousLinkReason },
+      })
+      if (linkLogError) return res.status(503).json({ error: 'moderation_log_unavailable' })
+      return res.status(200).json({
+        allowed: false,
+        message: 'Ce lien présente des caractéristiques à risque. Retire-le ou vérifie sa fiabilité avant de publier.',
+      })
+    }
 
     // Fingerprint normalized text and use the database's advisory-lock rate limiter.
     // This is atomic across concurrent requests and catches case/whitespace variants.
     const fingerprint = createHash('sha256').update(normalizeSpamContent(content)).digest('hex')
     const duplicateAllowed = await consumeApiRateLimit(
       db,
-      'forum-duplicate:' + userData.user.id + ':' + fingerprint,
+      'social-content-duplicate:' + userData.user.id + ':' + fingerprint,
       2,
       600,
     )
