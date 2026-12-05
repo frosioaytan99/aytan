@@ -12,7 +12,7 @@ function validBody(body: unknown): body is { email: string; password: string; us
   const value = body as Record<string, unknown>
   return typeof value.email === 'string'
     && value.email.trim().length <= 254
-    && /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value.email.trim())
+    && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.email.trim())
     && typeof value.password === 'string'
     && value.password.length >= 8
     && value.password.length <= 256
