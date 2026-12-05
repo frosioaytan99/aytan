@@ -142,7 +142,36 @@ export default function AuthPage() {
     } else {
       const { data: loginData, error } = await supabase.auth.signInWithPassword({ email: cleanEmail, password })
       if (error) {
-        setMessage(`Connexion impossible : ${error.message}`)
+        const status = Number((error as any).status || 0)
+        const messageText = String(error.message || '').toLowerCase()
+        const infrastructureFailure = status === 0 || status >= 500
+          || /fetch failed|network|timeout|temporarily unavailable|failed to fetch/.test(messageText)
+        if (infrastructureFailure) {
+          try {
+            const fallbackResponse = await fetch('/api/appwrite/login', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ email: cleanEmail, password }),
+            })
+            const fallback = await fallbackResponse.json().catch(() => null)
+            if (fallbackResponse.ok && fallback?.authenticated) {
+              await router.replace('/appwrite-access')
+              setLoading(false)
+              return
+            }
+            if (fallbackResponse.status === 403 && fallback?.error === 'email_verification_required') {
+              setMessage("Ton compte de secours existe, mais ton adresse e-mail n'est pas encore vérifiée. Ouvre le lien reçu par e-mail.")
+            } else if (fallbackResponse.status === 401) {
+              setMessage("Supabase est indisponible. Aucun compte de secours correspondant n'a pu être connecté avec ces identifiants.")
+            } else {
+              setMessage("Supabase est indisponible et la connexion de secours ne répond pas pour le moment. Réessaie dans quelques instants.")
+            }
+          } catch {
+            setMessage("Supabase est indisponible et la connexion de secours ne répond pas. Réessaie dans quelques instants.")
+          }
+        } else {
+          setMessage(`Connexion impossible : ${error.message}`)
+        }
       } else {
         const accessToken = loginData.session?.access_token
         if (accessToken) {
