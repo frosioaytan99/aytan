@@ -5,6 +5,7 @@ import MemberAvatar from '../components/MemberAvatar'
 import CommunityImage from '../components/CommunityImage'
 import { isAllowedCommunityImage } from '../lib/communityMedia'
 import { uploadModeratedCommunityImage } from '../lib/uploadModeratedCommunityImage'
+import { moderateForumContent } from '../lib/moderateForumContent'
 
 type Comment = { id:string; post_id:string; author_id:string; body:string; created_at:string; profile?:any }
 type FeedPhotoComment = {id:string;photo_url:string;owner_id:string;author_id:string;body:string;created_at:string;profile?:any}
@@ -67,12 +68,16 @@ export default function FeedPage(){
   const invalid=photoFiles.find(file=>!isAllowedCommunityImage(file))
   if(invalid){setStatus('Chaque image doit être au format JPG, PNG, WEBP ou GIF et peser 8 Mo maximum.');return}
   setBusy(true)
+  if(body.trim()){
+   const moderation=await moderateForumContent(body.trim())
+   if(!moderation.allowed){setBusy(false);setStatus(moderation.message||'Cette publication ne peut pas être publiée.');return}
+  }
   let image_urls:string[]=[]
   try { for (const file of photoFiles) image_urls.push(await uploadModeratedCommunityImage(file)) }
   catch(error:any){setBusy(false);setStatus(error?.message||'Une photo a été refusée ou n’a pas pu être envoyée.');return}
-  const {error}=await supabase.from('posts').insert({author_id:userId,body:body.trim(),image_url:image_urls[0]||null,image_urls})
+  const {data:createdPost,error}=await supabase.from('posts').insert({author_id:userId,body:body.trim(),image_url:image_urls[0]||null,image_urls}).select('id').single()
   setBusy(false)
-  if(error){setStatus('Publication impossible : '+error.message);return}
+  if(error||!createdPost){setStatus(error?.code==='PGRST116'?'La protection anti-spam a bloqué cette publication. Modifie ton texte ou attends avant de réessayer.':'Publication impossible : '+(error?.message||'réessaie plus tard'));return}
   setBody('');setPhotoFiles([]);setPhotoPreviews([]);setStatus('Publication ajoutée !');load()
  }
  async function like(p:Post){const q=p.liked?supabase.from('post_likes').delete().eq('post_id',p.id).eq('user_id',userId):supabase.from('post_likes').insert({post_id:p.id,user_id:userId});const {error}=await q;if(error){setStatus('Action impossible : '+error.message);return}load()}
@@ -86,6 +91,8 @@ export default function FeedPage(){
  }
  async function sendFeedPhotoComment(e:any){
   e.preventDefault();const text=photoDraft.trim();if(!selectedPhoto||!text||!userId||photoCommentBusy)return
+  const moderation=await moderateForumContent(text)
+  if(!moderation.allowed){setStatus(moderation.message||'Ce commentaire ne peut pas être publié.');return}
   setPhotoCommentBusy(true)
   const {data,error}=await supabase.from('photo_comments').insert({photo_url:selectedPhoto.url,owner_id:selectedPhoto.post.author_id,author_id:userId,body:text}).select('id,photo_url,owner_id,author_id,body,created_at').single()
   if(error){setStatus('Commentaire impossible : '+error.message);setPhotoCommentBusy(false);return}
@@ -123,7 +130,7 @@ export default function FeedPage(){
   const {error}=await supabase.from('reports').insert({reporter_id:userId,content_type:'post',content_id:postId,reason:reason.trim().slice(0,1000),status:'pending'})
   setStatus(error?'Signalement impossible : '+error.message:'Publication signalée. Merci.')
  }
- async function comment(e:any,postId:string){e.preventDefault();const text=(commentDrafts[postId]||'').trim();if(!text||!userId)return;const {error}=await supabase.from('post_comments').insert({post_id:postId,author_id:userId,body:text});if(error){setStatus('Commentaire impossible : '+error.message);return}setCommentDrafts(v=>({...v,[postId]:''}));load()}
+ async function comment(e:any,postId:string){e.preventDefault();const text=(commentDrafts[postId]||'').trim();if(!text||!userId)return;const moderation=await moderateForumContent(text);if(!moderation.allowed){setStatus(moderation.message||'Ce commentaire ne peut pas être publié.');return}const {data:createdComment,error}=await supabase.from('post_comments').insert({post_id:postId,author_id:userId,body:text}).select('id').single();if(error||!createdComment){setStatus(error?.code==='PGRST116'?'La protection anti-spam a bloqué ce commentaire.':'Commentaire impossible : '+(error?.message||'réessaie plus tard'));return}setCommentDrafts(v=>({...v,[postId]:''}));load()}
  return <main className="app-shell"><div className="app-layout"><aside className="side-card"><b>Ton espace</b><Link href="/feed">🏠 Fil d’actualité</Link><Link href="/explore">🔎 Découvrir</Link><Link href="/questions">❔ Questions</Link><Link href="/forums">💬 Forums</Link><Link href="/profile">👤 Mon profil</Link><Link href="/inbox">✉️ Messages</Link><Link href="/admin">🛡️ Modération</Link></aside><section className="feed-column home-feed-column"><section className="home-discovery"><div className="home-kicker">✧ Nouveaux profils</div><h1>Ils viennent d’arriver</h1><div className="home-newcomers">{newMembers.map(member=><article className="home-member-card" key={member.id}><div className="home-member-cover"><MemberAvatar userId={member.id} name={member.display_name||member.username} avatarUrl={member.avatar_url} className="avatar large"/><strong>{member.display_name||member.username||'Membre'}</strong></div><div className="home-member-details"><span className="home-member-city">⌖ {member.city||'Nouveau membre'}</span><p>{member.bio||'Nouveau profil sur Weshbien, prêt à rejoindre la communauté.'}</p><Link href={'/profile?id='+member.id}>♙ Voir profil</Link></div></article>)}{newMembers.length===0&&<p className="home-muted">Les nouveaux profils apparaîtront ici.</p>}</div><div className="home-feed-tabs"><button type="button" className={activeTab==='for-you'?'active':''} onClick={()=>setActiveTab('for-you')}>✧ Pour toi</button><button type="button" className={activeTab==='following'?'active':''} onClick={()=>setActiveTab('following')}>♧ Abonnements</button></div><h2>Quoi de neuf ?</h2><p className="home-muted">Tes abonnements passent devant, avec juste assez de découverte pour garder un fil vivant.</p><button type="button" className="home-refresh" onClick={()=>load()}>⟳ Actualiser</button></section><section className="community-activity-feed"><div className="activity-heading"><div><div className="home-kicker">✧ LA VIE DE LA COMMUNAUTÉ</div><h2>Les nouveautés</h2><p>Tout ce qui bouge dans ta communauté, au même endroit.</p></div><span className="activity-live"><i/> EN DIRECT</span></div>
   {newForums.map((f:any)=><article className="card post community-activity-post" key={'forum-'+f.id}><div className="post-author"><span className="activity-icon">✦</span><div><b>Nouveau sujet dans les forums</b><small>{new Date(f.created_at).toLocaleString('fr-FR')}</small></div></div><p className="post-body"><Link href={'/forum?id='+f.id}>{f.title}</Link></p></article>)}
   {newGroups.map((g:any)=><article className="card post community-activity-post" key={'group-'+g.id}><div className="post-author"><span className="activity-icon">♧</span><div><b>Nouveau groupe public</b><small>{new Date(g.created_at).toLocaleString('fr-FR')}</small></div></div><p className="post-body"><Link href="/communities">{g.name}</Link></p>{g.description&&<p>{g.description}</p>}</article>)}
