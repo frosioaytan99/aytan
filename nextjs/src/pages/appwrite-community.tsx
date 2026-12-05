@@ -42,15 +42,9 @@ export default function AppwriteCommunityPage() {
   const incoming = useMemo(()=>data?.friends.filter(x=>x.status==='pending'&&x.recipient_id===data.user.id)||[],[data])
   const outgoing = useMemo(()=>data?.friends.filter(x=>x.status==='pending'&&x.sender_id===data.user.id)||[],[data])
   const friends = useMemo(()=>data?.friends.filter(x=>x.status==='accepted')||[],[data])
-  const latest = useMemo(()=>{
-    const map = new Map<string,Message>()
-    for (const m of data?.messages||[]) {
-      const other = m.sender===data?.user.id ? m.recipient : m.sender
-      const old = map.get(other)
-      if (!old || Date.parse(m.created_at)>Date.parse(old.created_at)) map.set(other,m)
-    }
-    return [...map.entries()].sort((a,b)=>Date.parse(b[1].created_at)-Date.parse(a[1].created_at))
-  },[data])
+  const latest = useMemo(()=>
+    [...(data?.messages||[])].sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)),
+  [data])
 
   async function act(key:string, action:()=>Promise<unknown>) {
     setBusy(key); setError('')
@@ -110,7 +104,7 @@ export default function AppwriteCommunityPage() {
         </section>
         <section style={panelStyle}>
           <h2 style={headingStyle}>Conversations récentes</h2>
-          {latest.length===0?<p style={mutedStyle}>Aucun message pour le moment.</p>:latest.map(([other,message])=><article key={other} style={{padding:'12px 0',borderBottom:'1px solid #ffffff18'}}><strong>{personFor(other)?.display_name||personFor(other)?.username||'Membre'}</strong><p style={{margin:'5px 0',color:'#dbeafe',whiteSpace:'pre-wrap'}}>{message.sender===data.user.id?'Vous : ':''}{message.body||message.subject||'Message'}</p><small style={mutedStyle}>{new Date(message.created_at).toLocaleString('fr-FR')}{message.recipient===data.user.id&&!message.is_read?' · Non lu':''}</small></article>)}
+          {latest.length===0?<p style={mutedStyle}>Aucun message pour le moment.</p>:latest.map(message=>{const other=message.sender===data.user.id?message.recipient:message.sender;return <article key={message.id} style={{padding:'12px 0',borderBottom:'1px solid #ffffff18'}}><strong>{personFor(other)?.display_name||personFor(other)?.username||'Membre'}</strong><p style={{margin:'5px 0',color:'#dbeafe',whiteSpace:'pre-wrap'}}>{message.sender===data.user.id?'Vous : ':''}{message.body||message.subject||'Message'}</p><div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8}}><small style={mutedStyle}>{new Date(message.created_at).toLocaleString('fr-FR')}{message.recipient===data.user.id&&!message.is_read?' · Non lu':''}</small>{message.recipient===data.user.id&&!message.is_read&&<button style={buttonStyle} disabled={!!busy} onClick={()=>void act(message.id,()=>communityAction({action:'mark_read',message_id:message.id}))}>Marquer comme lu</button>}</div></article>})}
         </section>
         <p style={{fontSize:12,color:'#94a3b8',textAlign:'center',marginTop:18}}>Mode de secours limité : pas encore de photos, vocaux, réactions, notifications temps réel ni synchronisation automatique avec Supabase.</p>
       </>}
