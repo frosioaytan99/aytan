@@ -25,7 +25,7 @@ create or replace function public.guard_social_content_insert()
 returns trigger
 language plpgsql
 security definer
-set search_path = pg_catalog, public, pg_temp
+set search_path = pg_catalog, pg_temp
 as $$
 declare
   v_actor uuid := auth.uid();
