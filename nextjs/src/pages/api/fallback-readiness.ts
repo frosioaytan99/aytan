@@ -9,19 +9,27 @@ type ReadinessResponse = {
   supabase: {
     auth: ProviderCheck
     databaseApi: ProviderCheck
+    storageApi: ProviderCheck
     ready: boolean
   }
   appwrite: {
+    authApi: ProviderCheck
     databaseApi: ProviderCheck
+    storageApi: ProviderCheck
     ready: boolean
   }
   failoverEnabled: false
 }
 
 const REQUEST_TIMEOUT_MS = 4500
+const DEFAULT_APPWRITE_ENDPOINT = 'https://fra.cloud.appwrite.io/v1'
 
 function cleanBaseUrl(value: string) {
   return value.trim().replace(/\/+$/, '').replace(/\/(rest|auth)\/v1$/i, '')
+}
+
+function appwriteUrl(endpoint: string, path: string) {
+  return `${endpoint.replace(/\/+$/, '')}/${path.replace(/^\/+/, '')}`
 }
 
 async function probe(url: string, headers: Record<string, string> = {}): Promise<boolean> {
@@ -55,9 +63,9 @@ export default async function handler(
     : ''
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || ''
 
-  const appwriteEndpoint = process.env.APPWRITE_ENDPOINT
-    ? cleanBaseUrl(process.env.APPWRITE_ENDPOINT)
-    : ''
+  const appwriteEndpoint = cleanBaseUrl(
+    process.env.APPWRITE_ENDPOINT || DEFAULT_APPWRITE_ENDPOINT,
+  )
   const appwriteProjectId = process.env.APPWRITE_PROJECT_ID || ''
   const appwriteDatabaseId = process.env.APPWRITE_DATABASE_ID || ''
   const appwriteApiKey = process.env.APPWRITE_API_KEY || ''
@@ -67,38 +75,62 @@ export default async function handler(
     appwriteEndpoint && appwriteProjectId && appwriteDatabaseId && appwriteApiKey,
   )
 
-  const [supabaseAuthReachable, supabaseDataReachable, appwriteReachable] =
-    await Promise.all([
-      supabaseConfigured
-        ? probe(`${supabaseBase}/auth/v1/health`, { apikey: supabaseAnonKey })
-        : Promise.resolve(false),
-      supabaseConfigured
-        ? probe(`${supabaseBase}/rest/v1/profiles?select=id&limit=1`, {
-            apikey: supabaseAnonKey,
-          })
-        : Promise.resolve(false),
-      appwriteConfigured
-        ? probe(
-            `${appwriteEndpoint}/tablesdb/${encodeURIComponent(appwriteDatabaseId)}/tables?queries[]=%7B%22method%22%3A%22limit%22%2C%22values%22%3A%5B1%5D%7D`,
-            {
-              'X-Appwrite-Project': appwriteProjectId,
-              'X-Appwrite-Key': appwriteApiKey,
-            },
-          )
-        : Promise.resolve(false),
-    ])
+  const supabaseHeaders = supabaseConfigured ? { apikey: supabaseAnonKey } : {}
+  const appwriteHeaders = appwriteConfigured
+    ? {
+        'X-Appwrite-Project': appwriteProjectId,
+        'X-Appwrite-Key': appwriteApiKey,
+      }
+    : {}
+
+  const [
+    supabaseAuthReachable,
+    supabaseDataReachable,
+    supabaseStorageReachable,
+    appwriteAuthReachable,
+    appwriteDataReachable,
+    appwriteStorageReachable,
+  ] = await Promise.all([
+    supabaseConfigured
+      ? probe(`${supabaseBase}/auth/v1/health`, supabaseHeaders)
+      : Promise.resolve(false),
+    supabaseConfigured
+      ? probe(`${supabaseBase}/rest/v1/profiles?select=id&limit=1`, supabaseHeaders)
+      : Promise.resolve(false),
+    supabaseConfigured
+      ? probe(`${supabaseBase}/storage/v1/bucket`, supabaseHeaders)
+      : Promise.resolve(false),
+    appwriteConfigured
+      ? probe(appwriteUrl(appwriteEndpoint, 'users?queries[]=%7B%22method%22%3A%22limit%22%2C%22values%22%3A%5B1%5D%7D'), appwriteHeaders)
+      : Promise.resolve(false),
+    appwriteConfigured
+      ? probe(appwriteUrl(appwriteEndpoint, `tablesdb/${encodeURIComponent(appwriteDatabaseId)}/tables?queries[]=%7B%22method%22%3A%22limit%22%2C%22values%22%3A%5B1%5D%7D`), appwriteHeaders)
+      : Promise.resolve(false),
+    appwriteConfigured
+      ? probe(appwriteUrl(appwriteEndpoint, 'storage/buckets?queries[]=%7B%22method%22%3A%22limit%22%2C%22values%22%3A%5B1%5D%7D'), appwriteHeaders)
+      : Promise.resolve(false),
+  ])
 
   const result: ReadinessResponse = {
     supabase: {
       auth: { configured: supabaseConfigured, reachable: supabaseAuthReachable },
       databaseApi: { configured: supabaseConfigured, reachable: supabaseDataReachable },
-      ready: supabaseConfigured && supabaseAuthReachable && supabaseDataReachable,
+      storageApi: { configured: supabaseConfigured, reachable: supabaseStorageReachable },
+      ready: supabaseConfigured
+        && supabaseAuthReachable
+        && supabaseDataReachable
+        && supabaseStorageReachable,
     },
     appwrite: {
-      databaseApi: { configured: appwriteConfigured, reachable: appwriteReachable },
-      ready: appwriteConfigured && appwriteReachable,
+      authApi: { configured: appwriteConfigured, reachable: appwriteAuthReachable },
+      databaseApi: { configured: appwriteConfigured, reachable: appwriteDataReachable },
+      storageApi: { configured: appwriteConfigured, reachable: appwriteStorageReachable },
+      ready: appwriteConfigured
+        && appwriteAuthReachable
+        && appwriteDataReachable
+        && appwriteStorageReachable,
     },
-    // This endpoint is diagnostic only. It must never trigger a provider switch.
+    // Diagnostic only. No user authentication, writes, or provider switching occurs here.
     failoverEnabled: false,
   }
 
