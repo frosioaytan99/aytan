@@ -95,7 +95,36 @@ export default function AuthPage() {
         },
       })
       if (error) {
-        setMessage(error.message)
+        // Keep registration available during a Supabase outage. Only infrastructure
+        // failures are sent to Appwrite; validation and duplicate-account errors stay
+        // with Supabase so we do not create accidental parallel identities.
+        const status = Number((error as any).status || 0)
+        const messageText = String(error.message || '').toLowerCase()
+        const infrastructureFailure = status === 0 || status >= 500
+          || /fetch failed|network|timeout|temporarily unavailable|failed to fetch/.test(messageText)
+        if (infrastructureFailure) {
+          try {
+            const fallbackResponse = await fetch('/api/appwrite/register', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ email: cleanEmail, password, username: cleanUsername, age: parsedAge }),
+            })
+            const fallback = await fallbackResponse.json().catch(() => null)
+            if (fallbackResponse.ok && fallback?.accountCreated) {
+              setMessage(fallback.verificationEmailSent
+                ? "Compte créé avec le système de secours. Vérifie ton adresse e-mail pour confirmer ton compte. L'accès aux discussions sera disponible après l'activation complète du mode de secours."
+                : "Compte créé avec le système de secours, mais l'e-mail de vérification n'a pas pu être confirmé. Conserve cette adresse : tu pourras te connecter lorsque l'accès Appwrite sera entièrement activé.")
+            } else if (fallbackResponse.status === 409) {
+              setMessage("Cette adresse e-mail ou cet identifiant existe déjà dans le système de secours. Essaie de te connecter ou choisis un autre identifiant.")
+            } else {
+              setMessage("Supabase est indisponible et l'inscription de secours n'a pas abouti. Réessaie dans quelques instants.")
+            }
+          } catch {
+            setMessage("Supabase est indisponible et le système de secours ne répond pas. Réessaie dans quelques instants.")
+          }
+        } else {
+          setMessage(error.message)
+        }
       } else if (data.session && data.user && !data.user.email_confirmed_at) {
         await supabase.auth.signOut()
         setMessage("La confirmation par e-mail n'est pas activée sur le serveur. Active-la dans Supabase avant de valider les inscriptions.")
