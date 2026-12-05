@@ -13,7 +13,7 @@ type ReadinessResponse = {
     ready: boolean
   }
   appwrite: {
-    authApi: ProviderCheck
+    usersApi: ProviderCheck
     databaseApi: ProviderCheck
     storageApi: ProviderCheck
     ready: boolean
@@ -122,7 +122,7 @@ export default async function handler(
         && supabaseStorageReachable,
     },
     appwrite: {
-      authApi: { configured: appwriteConfigured, reachable: appwriteAuthReachable },
+      usersApi: { configured: appwriteConfigured, reachable: appwriteAuthReachable },
       databaseApi: { configured: appwriteConfigured, reachable: appwriteDataReachable },
       storageApi: { configured: appwriteConfigured, reachable: appwriteStorageReachable },
       ready: appwriteConfigured
