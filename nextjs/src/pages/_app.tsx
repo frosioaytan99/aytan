@@ -50,7 +50,7 @@ export default function App({ Component, pageProps }: AppProps) {
   const [authChecked, setAuthChecked] = useState(false)
   const [accountMenuOpen, setAccountMenuOpen] = useState(false)
   const router = useRouter()
-  const memberPage = router.pathname !== '/' && router.pathname !== '/auth' && router.pathname !== '/404' && router.pathname !== '/guide' && router.pathname !== '/appwrite-access'
+  const memberPage = router.pathname !== '/' && router.pathname !== '/auth' && router.pathname !== '/404' && router.pathname !== '/guide' && router.pathname !== '/appwrite-access' && router.pathname !== '/appwrite-community'
   const navItems = isAdmin ? [menuItems.find(item=>item[0]==='Administration')!, ...menuItems.filter(item=>item[0]!=='Administration')] : menuItems.filter(item=>item[0]!=='Administration')
 
   useEffect(() => {
@@ -82,7 +82,8 @@ export default function App({ Component, pageProps }: AppProps) {
         const result = await response.json().catch(() => null)
         if (!active) return
         if (response.ok && result?.authenticated) {
-          await router.replace('/appwrite-access')
+          if (router.pathname !== '/appwrite-community') await router.replace('/appwrite-community')
+          else setAuthChecked(true)
           return
         }
       } catch {
