@@ -2,9 +2,7 @@ import type { NextApiRequest, NextApiResponse } from 'next'
 import {
   appwriteServerRequest,
   getAppwriteServerConfig,
-  getAppwriteSessionCookieName,
   isSameOriginRequest,
-  serializeAppwriteSessionCookie,
 } from '../../../lib/appwriteServer'
 
 function validBody(body: unknown): body is { email: string; password: string; username: string; age: number } {
@@ -42,8 +40,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const username = req.body.username.trim().replace(/^@+/, '').toLowerCase()
   const age = req.body.age
 
-  // Check availability for a friendly response. The unique Appwrite index remains
-  // the final race-safe protection when two registrations arrive simultaneously.
   const usernameQuery = `equal("username", [${JSON.stringify(username)}])`
   const existing = await appwriteServerRequest(
     config,
@@ -88,7 +84,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   )
 
   if (!profile.ok) {
-    // Roll back the newly created identity rather than leave an account without a profile.
     await appwriteServerRequest(config, `users/${encodeURIComponent(userId)}`, {
       method: 'DELETE',
       useApiKey: true,
@@ -97,33 +92,19 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(503).json({ error: 'appwrite_profile_creation_failed' })
   }
 
+  // Appwrite requires an authenticated account to request the verification email.
+  // Create a short-lived session only for that request, then revoke it: an
+  // unverified account must never receive an application session cookie.
   const session = await appwriteServerRequest(config, 'account/sessions/email', {
     method: 'POST',
     body: { email, password: req.body.password },
   })
-  if (!session.ok || typeof session.data?.secret !== 'string' || typeof session.data?.expire !== 'string') {
+  if (!session.ok || typeof session.data?.secret !== 'string') {
     return res.status(201).json({
       accountCreated: true,
       authenticated: false,
       verificationRequired: true,
-      message: 'account_created_sign_in_to_continue',
-    })
-  }
-
-  const cookieName = getAppwriteSessionCookieName(config.projectId)
-  try {
-    res.setHeader('Set-Cookie', serializeAppwriteSessionCookie(
-      cookieName,
-      session.data.secret,
-      session.data.expire,
-      process.env.NODE_ENV === 'production',
-    ))
-  } catch {
-    return res.status(201).json({
-      accountCreated: true,
-      authenticated: false,
-      verificationRequired: true,
-      message: 'account_created_sign_in_to_continue',
+      verificationEmailSent: false,
     })
   }
 
@@ -133,11 +114,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     sessionSecret: session.data.secret,
     body: { url: `${origin}/auth/verify` },
   })
+  await appwriteServerRequest(config, 'account/sessions/current', {
+    method: 'DELETE',
+    sessionSecret: session.data.secret,
+  })
 
   return res.status(201).json({
     accountCreated: true,
-    authenticated: true,
-    verificationRequired: verification.ok,
+    authenticated: false,
+    verificationRequired: true,
     verificationEmailSent: verification.ok,
   })
 }
