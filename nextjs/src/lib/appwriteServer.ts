@@ -13,11 +13,11 @@ export type AppwriteServerConfig = {
   apiKey: string
 }
 
-export function getAppwriteServerConfig(): AppwriteServerConfig | null {
+export function getAppwriteServerConfig(requireApiKey = true): AppwriteServerConfig | null {
   const endpoint = (process.env.APPWRITE_ENDPOINT || 'https://fra.cloud.appwrite.io/v1').trim().replace(/\/+$/, '')
   const projectId = process.env.APPWRITE_PROJECT_ID?.trim() || DEFAULT_APPWRITE_PROJECT_ID
   const apiKey = process.env.APPWRITE_API_KEY?.trim() || ''
-  if (!endpoint || !projectId || !apiKey) return null
+  if (!endpoint || !projectId || (requireApiKey && !apiKey)) return null
   return { endpoint, projectId, apiKey }
 }
 
