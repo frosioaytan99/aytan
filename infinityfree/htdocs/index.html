@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090b18">
+  <meta name="description" content="Weshbien2 : découvre la communauté, partage tes moments et échange avec des personnes.">
+  <title>Weshbien2 — La communauté continue</title>
+  <style>
+    :root{color-scheme:dark;--bg:#090b18;--panel:#12162a;--text:#f7f5ff;--muted:#b7bad0;--purple:#a78bfa;--pink:#f472b6;--line:#ffffff18}
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 75% 15%,#4c1d9560,transparent 38%),radial-gradient(ellipse at 10% 85%,#be185d30,transparent 35%),var(--bg);color:var(--text);font-family:Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif;display:flex;flex-direction:column}
+    a{color:inherit}.wrap{width:min(1080px,calc(100% - 40px));margin:auto}.bar{display:flex;align-items:center;justify-content:space-between;padding:26px 0}.brand{display:flex;align-items:center;gap:11px;text-decoration:none;font-size:1.15rem;font-weight:850;letter-spacing:-.04em}.mark{width:38px;height:38px;border-radius:13px;display:grid;place-items:center;background:linear-gradient(135deg,var(--purple),var(--pink));color:#111126;font-size:1.5rem;font-weight:950;box-shadow:0 8px 30px #a78bfa55}.tag{border:1px solid var(--line);border-radius:999px;padding:8px 13px;color:var(--muted);font-size:.78rem}
+    main{flex:1;display:grid;place-items:center;padding:56px 0 84px}.hero{max-width:760px;text-align:center}.eyebrow{display:inline-flex;align-items:center;gap:9px;color:#d8c8ff;font-size:.75rem;font-weight:800;letter-spacing:.16em}.dot{width:8px;height:8px;border-radius:50%;background:#a7f3d0;box-shadow:0 0 15px #6ee7b7}.hero h1{font-size:clamp(2.8rem,8vw,5.8rem);line-height:.98;letter-spacing:-.075em;margin:24px 0 20px}.gradient{background:linear-gradient(100deg,#c4b5fd,#f9a8d4);background-clip:text;-webkit-background-clip:text;color:transparent}.lead{max-width:610px;margin:0 auto;color:var(--muted);font-size:clamp(1rem,2.4vw,1.18rem);line-height:1.75}.actions{display:flex;justify-content:center;flex-wrap:wrap;gap:12px;margin:32px 0 20px}.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;padding:14px 21px;border-radius:14px;text-decoration:none;font-weight:800;transition:transform .2s,box-shadow .2s}.btn:hover{transform:translateY(-2px)}.primary{background:linear-gradient(110deg,#a78bfa,#f0abfc);color:#171329;box-shadow:0 12px 35px #a78bfa35}.secondary{border:1px solid var(--line);background:#ffffff08;color:var(--text)}.note{color:#9398b5;font-size:.82rem;line-height:1.6}.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:55px auto 0;text-align:left}.card{background:linear-gradient(145deg,#ffffff0d,#ffffff05);border:1px solid var(--line);border-radius:19px;padding:20px}.icon{font-size:1.35rem}.card h2{font-size:1rem;margin:12px 0 7px}.card p{margin:0;color:var(--muted);font-size:.88rem;line-height:1.55}.foot{border-top:1px solid var(--line);padding:22px 0;color:#9398b5;font-size:.8rem;display:flex;justify-content:space-between;gap:15px;flex-wrap:wrap}.foot a{text-decoration:none;color:#d9ccff}
+    @media(max-width:650px){.bar{padding:18px 0}.tag{font-size:.7rem}.cards{grid-template-columns:1fr;margin-top:38px}.card{padding:17px}main{padding:38px 0 55px}.foot{justify-content:center;text-align:center}}
+    @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
+  </style>
+</head>
+<body>
+  <div class="wrap bar">
+    <a class="brand" href="./" aria-label="Weshbien2 accueil"><span class="mark">w</span><span>weshbien2<span class="gradient">.</span></span></a>
+    <span class="tag">Espace de secours</span>
+  </div>
+  <main class="wrap">
+    <section class="hero">
+      <div class="eyebrow"><span class="dot"></span> DES GENS, DES HISTOIRES, DU LIEN</div>
+      <h1>La communauté<br><span class="gradient">continue.</span></h1>
+      <p class="lead">Bienvenue sur l’espace de secours de Weshbien2. Pour retrouver toutes les fonctionnalités — ton compte, les discussions et les publications — rejoins notre site principal.</p>
+      <div class="actions">
+        <a class="btn primary" href="https://weshbien2-production.up.railway.app/">Accéder à Weshbien2 <span aria-hidden="true">↗</span></a>
+        <a class="btn secondary" href="https://weshbien2-production.up.railway.app/auth">Créer un compte</a>
+      </div>
+      <p class="note">Cette page de secours ne stocke aucune donnée personnelle et ne permet pas de se connecter.<br>Les comptes et les échanges restent sur le service principal.</p>
+      <div class="cards">
+        <article class="card"><div class="icon">✦</div><h2>Découvrir</h2><p>Explore la communauté et fais de nouvelles connaissances.</p></article>
+        <article class="card"><div class="icon">♡</div><h2>Partager</h2><p>Retrouve les publications et les moments partagés.</p></article>
+        <article class="card"><div class="icon">✉</div><h2>Discuter</h2><p>Continue tes conversations sur le site principal.</p></article>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap foot"><span>© <span id="year">2026</span> Weshbien2</span><span>Un espace pour échanger dans le respect de chacun.</span><a href="https://weshbien2-production.up.railway.app/">Site principal ↗</a></footer>
+  <script>document.getElementById('year').textContent=new Date().getFullYear()</script>
+</body>
+</html>
