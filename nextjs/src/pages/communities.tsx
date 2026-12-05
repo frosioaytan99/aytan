@@ -44,7 +44,7 @@ export default function CommunitiesPage(){
  useEffect(()=>{if(selected&&items.some(x=>x.id===selected&&x.joined))loadMessages(selected)},[selected,items])
  async function create(e:any){
   e.preventDefault();if(!name.trim()||!userId)return
-  const moderation=await moderateForumContent(name.trim()+'\\n'+description.trim())
+  const moderation=await moderateForumContent(name.trim()+'\n'+description.trim())
   if(!moderation.allowed){setStatus(moderation.message||'Cette communauté ne peut pas être créée.');return}
   setBusy(true)
   const {data,error}=await supabase.from('communities').insert({name:name.trim(),description:description.trim(),created_by:userId,is_private:isPrivate}).select('id').single()
