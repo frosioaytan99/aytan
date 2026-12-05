@@ -111,7 +111,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const now = new Date().toISOString()
 
     if (action === 'request_friend') {
-      const target = typeof body.target_id === 'string' ? body.target_id : ''
+      let target = typeof body.target_id === 'string' ? body.target_id : ''
+      if (!target && typeof body.target_username === 'string') {
+        const username = body.target_username.trim().replace(/^@+/, '').toLowerCase()
+        if (!/^[a-z0-9_]{3,20}$/.test(username)) return res.status(400).json({ error: 'invalid_recipient' })
+        const matches = await list(config, TABLES.profiles, [query('equal', 'username', [username])], 2)
+        target = typeof matches[0]?.id === 'string' ? matches[0].id : ''
+      }
       if (!target || target === uid) return res.status(400).json({ error: 'invalid_recipient' })
       const profile = await getRow(config, TABLES.profiles, target)
       if (!profile.ok || !profile.data?.$id) return res.status(404).json({ error: 'member_not_found' })
@@ -135,6 +141,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       if (!id || !answer) return res.status(400).json({ error: 'invalid_request' })
       const row = await getRow(config, TABLES.friends, id)
       if (!row.ok || !row.data?.$id || row.data.recipient_id !== uid || row.data.status !== 'pending') return res.status(404).json({ error: 'request_not_found' })
+      if (answer === 'accepted') {
+        const [blockedByMe, blockedMe] = await Promise.all([
+          list(config, TABLES.blocks, [query('equal', 'blocker_id', [uid]), query('equal', 'blocked_id', [row.data.sender_id])]),
+          list(config, TABLES.blocks, [query('equal', 'blocker_id', [row.data.sender_id]), query('equal', 'blocked_id', [uid])]),
+        ])
+        if (blockedByMe.length || blockedMe.length) return res.status(403).json({ error: 'member_unavailable' })
+      }
       const changed = await updateRow(config, TABLES.friends, id, { status: answer, updated_at: now })
       return changed.ok ? res.status(200).json({ ok: true }) : res.status(503).json({ error: 'friend_request_update_failed' })
     }
