@@ -15,17 +15,18 @@ Le schéma des deux bases a été comparé en lecture seule. Des listes de ligne
 - Appwrite : 56 tables.
 - Toutes les tables portent le même nom des deux côtés.
 - Aucune colonne obligatoire manquante ou différence de nullabilité n'a été détectée dans le contrôle effectué.
-- Sept colonnes de cinq tables ont des types différents.
+- Huit colonnes de six tables ont des types différents.
 
 | Table | Colonnes | Supabase | Appwrite | Conversion préparée |
 |---|---|---|---|---|
 | `ai_moderation_logs` | `categories`, `category_scores`, `context` | `jsonb` | `longtext` | JSON validé sérialisé en texte, et parsé au retour |
+| `profiles` | `gallery_urls` | `text[]` | `longtext` | Tableau de chaînes sérialisé en JSON texte, puis restauré en tableau |
 | `push_subscriptions` | `subscription` | `jsonb` | `longtext` | JSON validé sérialisé en texte, et parsé au retour |
 | `profile_views` | `viewed_on` | `date` | `datetime` | Date stockée à minuit UTC ; le jour UTC est restitué |
 | `photo_views` | `viewed_on` | `date` | `datetime` | Date stockée à minuit UTC ; le jour UTC est restitué |
 | `site_visits` | `visit_day` | `date` | `datetime` | Date stockée à minuit UTC ; le jour UTC est restitué |
 
-Le module `nextjs/src/lib/appwriteCompatibility.cjs` contient ces conversions et rejette les chaînes JSON mal formées au lieu de les enregistrer silencieusement. Ses tests couvrent les conversions JSON, les dates et la normalisation des pseudos.
+Le module `nextjs/src/lib/appwriteCompatibility.cjs` contient ces conversions et rejette les chaînes JSON ou tableaux mal formés au lieu de les enregistrer silencieusement. La colonne `profiles.gallery_urls` a été identifiée séparément comme un tableau PostgreSQL stocké en texte JSON dans Appwrite. Ses tests couvrent les conversions JSON, les dates et la normalisation des pseudos.
 
 Les UUID Supabase sont représentés par des chaînes dans Appwrite. Les valeurs d'identifiants doivent rester strictement identiques pour conserver les relations.
 
