@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/router'
 import { supabase } from '../lib/supabaseClient'
+import { moderateForumContent } from '../lib/moderateForumContent'
 
 type Community={id:string;name:string;description:string;created_by:string;created_at:string;members:number;joined:boolean}
 type Message={id:string;user_id:string;body:string;created_at:string;username?:string}
@@ -43,6 +44,8 @@ export default function CommunitiesPage(){
  useEffect(()=>{if(selected&&items.some(x=>x.id===selected&&x.joined))loadMessages(selected)},[selected,items])
  async function create(e:any){
   e.preventDefault();if(!name.trim()||!userId)return
+  const moderation=await moderateForumContent(name.trim()+'\\n'+description.trim())
+  if(!moderation.allowed){setStatus(moderation.message||'Cette communauté ne peut pas être créée.');return}
   setBusy(true)
   const {data,error}=await supabase.from('communities').insert({name:name.trim(),description:description.trim(),created_by:userId,is_private:isPrivate}).select('id').single()
   if(error){setStatus('Création impossible : '+error.message);setBusy(false);return}
@@ -63,8 +66,10 @@ export default function CommunitiesPage(){
  }
  async function send(e:any){
   e.preventDefault();if(!draft.trim()||!selected)return
-  const {error}=await supabase.from('community_messages').insert({community_id:selected,user_id:userId,body:draft.trim()})
-  if(error){setStatus('Envoi impossible : '+error.message);return}
+  const moderation=await moderateForumContent(draft.trim())
+  if(!moderation.allowed){setStatus(moderation.message||'Ce message ne peut pas être envoyé.');return}
+  const {data:sent,error}=await supabase.from('community_messages').insert({community_id:selected,user_id:userId,body:draft.trim()}).select('id').single()
+  if(error||!sent){setStatus(error?.code==='PGRST116'?'La protection anti-spam a bloqué ce message.':'Envoi impossible : '+(error?.message||'réessaie plus tard'));return}
   setDraft('');loadMessages(selected)
  }
  const current=items.find(x=>x.id===selected)
