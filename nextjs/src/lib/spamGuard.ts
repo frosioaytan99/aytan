@@ -1,11 +1,7 @@
 /**
- * A moderation check is made immediately before publication. Two identical
- * checks in the recent window are tolerated; the next identical attempt is
- * treated as repeated submission spam.
+ * Normalize text before fingerprinting so case and whitespace changes do not
+ * bypass duplicate-submission protection.
  */
-export function shouldBlockRepeatedSubmission(recentMatches: number, toleratedMatches = 2): boolean {
-  return Number.isInteger(recentMatches)
-    && Number.isInteger(toleratedMatches)
-    && recentMatches >= toleratedMatches
-    && toleratedMatches >= 0
+export function normalizeSpamContent(content: string): string {
+  return content.normalize('NFKC').toLocaleLowerCase('fr-FR').replace(/\s+/g, ' ').trim()
 }
