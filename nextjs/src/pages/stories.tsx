@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { supabase } from '../lib/supabaseClient'
+import { moderateForumContent } from '../lib/moderateForumContent'
 import MemberAvatar from '../components/MemberAvatar'
 import CommunityImage from '../components/CommunityImage'
 import { isAllowedCommunityImage, PRIVATE_MEDIA_PREFIX } from '../lib/communityMedia'
@@ -43,7 +44,7 @@ export default function StoriesPage(){
  },[preview])
   function spotifyStatusEmbed(value:string){const match=value.match(/https?:[/][/](?:open[.])?spotify[.]com[/](track|album|playlist)[/]([A-Za-z0-9]+)/i);return match?{url:`https://open.spotify.com/embed/${match[1]}/${match[2]}`,link:`https://open.spotify.com/${match[1]}/${match[2]}`}:null}
   function statusParts(value:string){const marker='|SPOTIFY|';const index=value.indexOf(marker);return index<0?{body:value,music:null}:{body:value.slice(0,index),music:spotifyStatusEmbed(value.slice(index+marker.length).trim())}}
- async function publishStatus(e:any){e.preventDefault();if(!userId||(!statusText.trim()&&!statusMusic.trim())||statusBusy)return;const music=statusMusic.trim();if(music&&!spotifyStatusEmbed(music)){setStatus('Ajoute un lien Spotify valide vers un titre, un album ou une playlist.');return}setStatusBusy(true);const body=[statusText.trim().slice(0,240),music?'|SPOTIFY|'+music:''].filter(Boolean).join(' ');const {error}=await supabase.from('member_statuses').insert({user_id:userId,mood,body});setStatusBusy(false);if(error){setStatus('Impossible de publier ton statut : '+error.message);return}setStatusText('');setStatusMusic('');setStatus('Ton humeur est publiée pour 24 heures !');await load()}
+ async function publishStatus(e:any){e.preventDefault();if(!userId||(!statusText.trim()&&!statusMusic.trim())||statusBusy)return;const music=statusMusic.trim();if(music&&!spotifyStatusEmbed(music)){setStatus('Ajoute un lien Spotify valide vers un titre, un album ou une playlist.');return}setStatusBusy(true);const body=[statusText.trim().slice(0,240),music?'|SPOTIFY|'+music:''].filter(Boolean).join(' ');const moderation=await moderateForumContent(body);if(!moderation.allowed){setStatusBusy(false);setStatus(moderation.message||'Ce statut ne peut pas être publié.');return}const {data:created,error}=await supabase.from('member_statuses').insert({user_id:userId,mood,body}).select('id').single();setStatusBusy(false);if(error||!created){setStatus(error?.code==='PGRST116'?'La protection anti-spam a bloqué ce statut.':'Impossible de publier ton statut : '+(error?.message||'réessaie plus tard'));return}setStatusText('');setStatusMusic('');setStatus('Ton humeur est publiée pour 24 heures !');await load()}
  async function deleteStatus(id:string){const {error}=await supabase.from('member_statuses').delete().eq('id',id).eq('user_id',userId);if(error){setStatus('Impossible de supprimer le statut : '+error.message);return}setMemberStatuses(current=>current.filter(item=>item.id!==id))}
  async function publish(e:any){
   e.preventDefault()
@@ -54,11 +55,11 @@ export default function StoriesPage(){
   try { media_url=await uploadModeratedCommunityImage(file) }
   catch(error:any){setBusy(false);setStatus(error?.message||'La photo a été refusée ou n’a pas pu être envoyée.');return}
   // The database assigns expires_at so a client cannot extend a story's lifetime.
-  const {error}=await supabase.from('stories').insert({user_id:userId,media_url,caption:caption.trim()})
+  const {data:createdStory,error}=await supabase.from('stories').insert({user_id:userId,media_url,caption:caption.trim()}).select('id').single()
   setBusy(false)
-  if(error){
+  if(error||!createdStory){
    await supabase.storage.from('community-private').remove([media_url.slice(PRIVATE_MEDIA_PREFIX.length)])
-   setStatus('Publication impossible : '+error.message)
+   setStatus(error?.code==='PGRST116'?'La protection anti-spam a bloqué cette story.':'Publication impossible : '+(error?.message||'réessaie plus tard'))
    return
   }
   setCaption('');setFile(null);setPreview('');setStatus('Ta story est publiée pour 24 heures !');load()

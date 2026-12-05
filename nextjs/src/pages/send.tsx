@@ -27,12 +27,12 @@ export default function SendPage() {
     const { data: profile, error: lookup } = await supabase.from('profiles').select('id,username')
       .eq('username', recipient.trim().replace(/^@/, '').toLowerCase()).maybeSingle()
     if (lookup || !profile) { setStatus('Aucun membre trouvé avec ce pseudo.'); setBusy(false); return }
-    const { error } = await supabase.from('messages').insert({
+    const { data: sent, error } = await supabase.from('messages').insert({
       sender: user.id, recipient: profile.id, subject: subject.trim() || 'Message', body: body.trim()
-    })
+    }).select('id').single()
     setBusy(false)
-    if (error) {
-      setStatus(error.code === '42501' ? 'Vous devez être amis pour pouvoir envoyer un message.' : 'Envoi impossible : ' + error.message)
+    if (error || !sent) {
+      setStatus(error?.code === '42501' ? 'Vous devez être amis pour pouvoir envoyer un message.' : error?.code === 'PGRST116' ? 'La protection anti-spam a bloqué ce message.' : 'Envoi impossible : ' + (error?.message || 'réessaie plus tard'))
       return
     }
     setStatus('Message envoyé !'); setSubject(''); setBody('')
