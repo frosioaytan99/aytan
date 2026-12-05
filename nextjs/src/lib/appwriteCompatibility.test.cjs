@@ -47,5 +47,5 @@ test('converts the profiles gallery_urls string array to JSON text and back', ()
 
 test('rejects malformed profile gallery URL data', () => {
   assert.throws(() => toAppwriteData('profiles', { gallery_urls: 'not-an-array' }), /Invalid string array/);
-  assert.throws(() => toSupabaseData('profiles', { gallery_urls: '[]' }), /Invalid string array/);
+  assert.throws(() => toSupabaseData('profiles', { gallery_urls: '123' }), /Invalid string array/);
 });
