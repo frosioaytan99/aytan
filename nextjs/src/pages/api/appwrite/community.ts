@@ -11,6 +11,11 @@ const DATABASE = process.env.APPWRITE_DATABASE_ID?.trim() || ''
 const TABLES = { profiles: 'profiles', friends: 'friend_requests', messages: 'messages', blocks: 'blocks' } as const
 type Row = Record<string, any>
 
+function normalizeRow(row: Row): Row {
+  const fields = row?.data && typeof row.data === 'object' ? row.data as Row : row
+  return { ...fields, $id: row?.$id || fields?.$id, $permissions: row?.$permissions || fields?.$permissions }
+}
+
 function cookie(req: NextApiRequest, name: string) {
   for (const part of (req.headers.cookie || '').split(';')) {
     const i = part.indexOf('=')
@@ -30,10 +35,11 @@ async function list(config: NonNullable<ReturnType<typeof getAppwriteServerConfi
   params.append('total', 'false')
   const result = await appwriteServerRequest(config, `tablesdb/${encodeURIComponent(DATABASE)}/tables/${encodeURIComponent(table)}/rows?${params.toString()}`, { useApiKey: true })
   if (!result.ok) throw new Error(result.status === 0 ? 'Appwrite indisponible' : 'Lecture Appwrite impossible')
-  return Array.isArray(result.data?.rows) ? result.data.rows as Row[] : []
+  return Array.isArray(result.data?.rows) ? (result.data.rows as Row[]).map(normalizeRow) : []
 }
 async function getRow(config: NonNullable<ReturnType<typeof getAppwriteServerConfig>>, table: string, id: string) {
-  return appwriteServerRequest(config, `tablesdb/${encodeURIComponent(DATABASE)}/tables/${encodeURIComponent(table)}/rows/${encodeURIComponent(id)}`, { useApiKey: true })
+  const result = await appwriteServerRequest(config, `tablesdb/${encodeURIComponent(DATABASE)}/tables/${encodeURIComponent(table)}/rows/${encodeURIComponent(id)}`, { useApiKey: true })
+  return result.ok && result.data && typeof result.data === 'object' ? { ...result, data: normalizeRow(result.data) } : result
 }
 async function createRow(config: NonNullable<ReturnType<typeof getAppwriteServerConfig>>, table: string, data: Row, permissions: string[]) {
   const rowId = randomUUID()
