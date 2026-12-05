@@ -32,8 +32,7 @@ async function probe(url: string, headers: Record<string, string> = {}): Promise
       cache: 'no-store',
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     })
-    // 4xx still proves that the service answered; 5xx indicates an unhealthy service.
-    return response.status < 500
+    return response.ok
   } catch {
     return false
   }
@@ -74,7 +73,9 @@ export default async function handler(
         ? probe(`${supabaseBase}/auth/v1/health`, { apikey: supabaseAnonKey })
         : Promise.resolve(false),
       supabaseConfigured
-        ? probe(`${supabaseBase}/rest/v1/`, { apikey: supabaseAnonKey })
+        ? probe(`${supabaseBase}/rest/v1/profiles?select=id&limit=1`, {
+            apikey: supabaseAnonKey,
+          })
         : Promise.resolve(false),
       appwriteConfigured
         ? probe(
