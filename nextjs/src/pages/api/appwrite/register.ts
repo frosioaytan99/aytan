@@ -126,7 +126,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     })
   }
 
-  const origin = `https://${req.headers.host}`
+  const origin = new URL(req.headers.origin as string).origin
   const verification = await appwriteServerRequest(config, 'account/verification', {
     method: 'POST',
     sessionSecret: session.data.secret,
