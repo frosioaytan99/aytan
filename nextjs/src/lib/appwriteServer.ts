@@ -1,5 +1,19 @@
 import type { NextApiRequest } from 'next'
 
+const DEFAULT_APPWRITE_PROJECT_ID = '6b0c4a2f00140c4381aa'
+const DEFAULT_APPWRITE_DATABASE_ID = 'weshbien2_main'
+
+export function getAppwriteDatabaseId(): string {
+  return process.env.APPWRITE_DATABASE_ID?.trim() || DEFAULT_APPWRITE_DATABASE_ID
+}
+
+const DEFAULT_APPWRITE_PROJECT_ID = '6b0c4a2f00140c4381aa'
+const DEFAULT_APPWRITE_DATABASE_ID = 'weshbien2_main'
+
+export function getAppwriteDatabaseId(): string {
+  return process.env.APPWRITE_DATABASE_ID?.trim() || DEFAULT_APPWRITE_DATABASE_ID
+}
+
 export type AppwriteServerConfig = {
   endpoint: string
   projectId: string
@@ -8,7 +22,7 @@ export type AppwriteServerConfig = {
 
 export function getAppwriteServerConfig(): AppwriteServerConfig | null {
   const endpoint = (process.env.APPWRITE_ENDPOINT || 'https://fra.cloud.appwrite.io/v1').trim().replace(/\/+$/, '')
-  const projectId = process.env.APPWRITE_PROJECT_ID?.trim() || ''
+  const projectId = process.env.APPWRITE_PROJECT_ID?.trim() || DEFAULT_APPWRITE_PROJECT_ID
   const apiKey = process.env.APPWRITE_API_KEY?.trim() || ''
   if (!endpoint || !projectId || !apiKey) return null
   return { endpoint, projectId, apiKey }

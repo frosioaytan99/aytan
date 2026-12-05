@@ -100,7 +100,8 @@ export default function AuthPage() {
         // mirrored to avoid creating parallel accounts unnecessarily.
         const status = Number((error as any).status || 0)
         const messageText = String(error.message || '').toLowerCase()
-        const infrastructureFailure = status === 0 || status >= 500
+        const restrictedSupabaseProject = /exceed_egress_quota|egress.?quota|project.{0,30}restricted|service for this project is restricted/.test(messageText)
+        const infrastructureFailure = status === 0 || status >= 500 || restrictedSupabaseProject
           || /fetch failed|network|timeout|temporarily unavailable|failed to fetch/.test(messageText)
         if (infrastructureFailure) {
           try {
@@ -144,7 +145,8 @@ export default function AuthPage() {
       if (error) {
         const status = Number((error as any).status || 0)
         const messageText = String(error.message || '').toLowerCase()
-        const infrastructureFailure = status === 0 || status >= 500
+        const restrictedSupabaseProject = /exceed_egress_quota|egress.?quota|project.{0,30}restricted|service for this project is restricted/.test(messageText)
+        const infrastructureFailure = status === 0 || status >= 500 || restrictedSupabaseProject
           || /fetch failed|network|timeout|temporarily unavailable|failed to fetch/.test(messageText)
         const invalidSupabaseCredentials = /invalid login credentials|invalid credentials/.test(messageText)
         // Les comptes créés uniquement dans Appwrite doivent rester connectables

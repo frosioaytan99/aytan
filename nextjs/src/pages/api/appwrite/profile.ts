@@ -1,6 +1,8 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 import {
   appwriteServerRequest,
+  getAppwriteDatabaseId,
+  getAppwriteDatabaseId,
   getAppwriteServerConfig,
   getAppwriteSessionCookieName,
 } from '../../../lib/appwriteServer'
@@ -24,7 +26,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   const config = getAppwriteServerConfig()
-  const databaseId = process.env.APPWRITE_DATABASE_ID?.trim()
+  const databaseId = getAppwriteDatabaseId()
   if (!config || !databaseId) return res.status(503).json({ error: 'appwrite_profile_not_configured' })
 
   const secret = readCookie(req, getAppwriteSessionCookieName(config.projectId))

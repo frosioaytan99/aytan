@@ -2,12 +2,13 @@ import type { NextApiRequest, NextApiResponse } from 'next'
 import { randomUUID } from 'crypto'
 import {
   appwriteServerRequest,
+  getAppwriteDatabaseId,
   getAppwriteServerConfig,
   getAppwriteSessionCookieName,
   isSameOriginRequest,
 } from '../../../lib/appwriteServer'
 
-const DATABASE = process.env.APPWRITE_DATABASE_ID?.trim() || ''
+const DATABASE = getAppwriteDatabaseId()
 const TABLES = { profiles: 'profiles', friends: 'friend_requests', messages: 'messages', blocks: 'blocks' } as const
 type Row = Record<string, any>
 
