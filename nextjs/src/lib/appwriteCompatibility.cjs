@@ -3,6 +3,10 @@ const JSON_COLUMNS = Object.freeze({
   push_subscriptions: ['subscription'],
 });
 
+const ARRAY_COLUMNS = Object.freeze({
+  profiles: ['gallery_urls'],
+});
+
 const DATE_COLUMNS = Object.freeze({
   profile_views: ['viewed_on'],
   photo_views: ['viewed_on'],
@@ -66,6 +70,21 @@ function convertRecord(table, record, direction) {
     result[column] = direction === 'toAppwrite'
       ? toJsonText(result[column], table, column)
       : parseJsonValue(result[column], table, column);
+  }
+  for (const column of ARRAY_COLUMNS[table] || []) {
+    if (!Object.prototype.hasOwnProperty.call(result, column)) continue;
+    if (direction === 'toAppwrite') {
+      if (!Array.isArray(result[column]) || result[column].some(item => typeof item !== 'string')) {
+        throw new TypeError(`Invalid string array in ${table}.${column}`);
+      }
+      result[column] = JSON.stringify(result[column]);
+    } else {
+      const parsed = parseJsonValue(result[column], table, column);
+      if (!Array.isArray(parsed) || parsed.some(item => typeof item !== 'string')) {
+        throw new TypeError(`Invalid string array in ${table}.${column}`);
+      }
+      result[column] = parsed;
+    }
   }
   for (const column of DATE_COLUMNS[table] || []) {
     if (!Object.prototype.hasOwnProperty.call(result, column)) continue;
