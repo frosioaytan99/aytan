@@ -18,7 +18,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (!isSameOriginRequest(req)) return res.status(403).json({ error: 'origin_not_allowed' })
   if (!isValidAppwriteLoginBody(req.body)) return res.status(400).json({ error: 'invalid_login_data' })
 
-  const config = getAppwriteServerConfig()
+  const config = getAppwriteServerConfig(false)
   if (!config) return res.status(503).json({ error: 'appwrite_auth_not_configured' })
 
   const result = await appwriteServerRequest(config, 'account/sessions/email', {
