@@ -33,7 +33,7 @@ const sourceText = sourceFiles.map(file => ({
 
 // A Supabase service-role/secret key must never be exposed through NEXT_PUBLIC_*.
 for (const { file, content } of sourceText) {
-  const publicSecret = /NEXT_PUBLIC_[A-Z0-9_]*(?:SERVICE_ROLE|SECRET)[A-Z0-9_]*/g
+  const publicSecret = /NEXT_PUBLIC_[A-Z0-9_]*(?:SERVICE_ROLE|SECRET)[A-Z0-9_]*/
   check(!publicSecret.test(content), `No public service-role/secret env var in ${file}`)
 
   if (/SUPABASE_SERVICE_ROLE_KEY|SUPABASE_SECRET_KEY/.test(content)) {
