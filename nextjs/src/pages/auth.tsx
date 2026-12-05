@@ -95,7 +95,36 @@ export default function AuthPage() {
         },
       })
       if (error) {
-        setMessage(error.message)
+        // Keep new registrations available during a Supabase outage by creating
+        // the identity in Appwrite. Ordinary validation/duplicate errors are not
+        // mirrored to avoid creating parallel accounts unnecessarily.
+        const status = Number((error as any).status || 0)
+        const messageText = String(error.message || '').toLowerCase()
+        const infrastructureFailure = status === 0 || status >= 500
+          || /fetch failed|network|timeout|temporarily unavailable|failed to fetch/.test(messageText)
+        if (infrastructureFailure) {
+          try {
+            const fallbackResponse = await fetch('/api/appwrite/register', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ email: cleanEmail, password, username: cleanUsername, age: parsedAge }),
+            })
+            const fallback = await fallbackResponse.json().catch(() => null)
+            if (fallbackResponse.ok && fallback?.accountCreated) {
+              setMessage(fallback.verificationEmailSent
+                ? "Compte créé avec le système de secours. Vérifie ton adresse e-mail. Tu pourras ensuite te connecter à ton espace de secours ; les fonctions membres restent temporairement indisponibles."
+                : "Compte créé avec le système de secours, mais l'e-mail de vérification n'a pas été confirmé. La connexion sera possible après validation de ton adresse.")
+            } else if (fallbackResponse.status === 409) {
+              setMessage("Cette adresse e-mail ou cet identifiant existe déjà dans le système de secours. Essaie un autre identifiant ou adresse.")
+            } else {
+              setMessage("Supabase est indisponible et l'inscription de secours n'a pas abouti. Réessaie dans quelques instants.")
+            }
+          } catch {
+            setMessage("Supabase est indisponible et le système de secours ne répond pas. Réessaie dans quelques instants.")
+          }
+        } else {
+          setMessage(error.message)
+        }
       } else if (data.session && data.user && !data.user.email_confirmed_at) {
         await supabase.auth.signOut()
         setMessage("La confirmation par e-mail n'est pas activée sur le serveur. Active-la dans Supabase avant de valider les inscriptions.")
@@ -113,7 +142,41 @@ export default function AuthPage() {
     } else {
       const { data: loginData, error } = await supabase.auth.signInWithPassword({ email: cleanEmail, password })
       if (error) {
-        setMessage(`Connexion impossible : ${error.message}`)
+        const status = Number((error as any).status || 0)
+        const messageText = String(error.message || '').toLowerCase()
+        const infrastructureFailure = status === 0 || status >= 500
+          || /fetch failed|network|timeout|temporarily unavailable|failed to fetch/.test(messageText)
+        const invalidSupabaseCredentials = /invalid login credentials|invalid credentials/.test(messageText)
+        // Les comptes créés uniquement dans Appwrite doivent rester connectables
+        // même après le rétablissement de Supabase.
+        if (infrastructureFailure || invalidSupabaseCredentials) {
+          try {
+            const fallbackResponse = await fetch('/api/appwrite/login', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ email: cleanEmail, password }),
+            })
+            const fallback = await fallbackResponse.json().catch(() => null)
+            if (fallbackResponse.ok && fallback?.authenticated) {
+              await router.replace('/appwrite-community')
+              setLoading(false)
+              return
+            }
+            if (fallbackResponse.status === 403 && fallback?.error === 'email_verification_required') {
+              setMessage("Ton compte de secours existe, mais ton adresse e-mail n'est pas encore vérifiée. Ouvre le lien reçu par e-mail.")
+            } else if (fallbackResponse.status === 401) {
+              setMessage(infrastructureFailure
+                ? "Supabase est indisponible. Aucun compte de secours correspondant n'a pu être connecté avec ces identifiants."
+                : "Adresse e-mail ou mot de passe incorrect.")
+            } else {
+              setMessage("La connexion de secours ne répond pas pour le moment. Réessaie dans quelques instants.")
+            }
+          } catch {
+            setMessage("La connexion de secours ne répond pas pour le moment. Réessaie dans quelques instants.")
+          }
+        } else {
+          setMessage(`Connexion impossible : ${error.message}`)
+        }
       } else {
         const accessToken = loginData.session?.access_token
         if (accessToken) {

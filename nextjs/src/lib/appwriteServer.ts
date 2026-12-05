@@ -1,0 +1,98 @@
+import type { NextApiRequest } from 'next'
+
+export type AppwriteServerConfig = {
+  endpoint: string
+  projectId: string
+  apiKey: string
+}
+
+export function getAppwriteServerConfig(): AppwriteServerConfig | null {
+  const endpoint = (process.env.APPWRITE_ENDPOINT || 'https://fra.cloud.appwrite.io/v1').trim().replace(/\/+$/, '')
+  const projectId = process.env.APPWRITE_PROJECT_ID?.trim() || ''
+  const apiKey = process.env.APPWRITE_API_KEY?.trim() || ''
+  if (!endpoint || !projectId || !apiKey) return null
+  return { endpoint, projectId, apiKey }
+}
+
+export function getAppwriteSessionCookieName(projectId: string): string {
+  return `a_session_${projectId}`
+}
+
+export function isSameOriginRequest(req: Pick<NextApiRequest, 'headers'>): boolean {
+  const origin = req.headers.origin
+  const host = req.headers.host
+  if (typeof origin !== 'string' || typeof host !== 'string' || !host) return false
+  try {
+    return new URL(origin).host.toLowerCase() === host.toLowerCase()
+  } catch {
+    return false
+  }
+}
+
+export function serializeAppwriteSessionCookie(
+  name: string,
+  secret: string,
+  expire: string,
+  secure: boolean,
+): string {
+  const expiry = new Date(expire)
+  if (!/^[A-Za-z0-9._~-]{16,512}$/.test(secret) || Number.isNaN(expiry.getTime()) || expiry.getTime() <= Date.now()) {
+    throw new TypeError('Invalid Appwrite session')
+  }
+  const maxAge = Math.max(0, Math.floor((expiry.getTime() - Date.now()) / 1000))
+  return `${name}=${secret}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}; Expires=${expiry.toUTCString()}${secure ? '; Secure' : ''}`
+}
+
+export function serializeExpiredCookie(name: string, secure: boolean): string {
+  return `${name}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT${secure ? '; Secure' : ''}`
+}
+
+export function appwriteCookieHeader(projectId: string, secret: string): string {
+  return `${getAppwriteSessionCookieName(projectId)}=${secret}`
+}
+
+export async function appwriteServerRequest(
+  config: AppwriteServerConfig,
+  path: string,
+  options: {
+    method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+    body?: Record<string, unknown>
+    sessionSecret?: string
+    useApiKey?: boolean
+  } = {},
+): Promise<{ ok: boolean; status: number; data: any }> {
+  const headers: Record<string, string> = {
+    'X-Appwrite-Project': config.projectId,
+    Accept: 'application/json',
+  }
+  if (options.body) headers['Content-Type'] = 'application/json'
+  if (options.useApiKey) headers['X-Appwrite-Key'] = config.apiKey
+  if (options.sessionSecret) headers.Cookie = appwriteCookieHeader(config.projectId, options.sessionSecret)
+
+  try {
+    const response = await fetch(`${config.endpoint}/${path.replace(/^\/+/, '')}`, {
+      method: options.method || 'GET',
+      headers,
+      body: options.body ? JSON.stringify(options.body) : undefined,
+      cache: 'no-store',
+      signal: AbortSignal.timeout(8000),
+    })
+    const data = await response.json().catch(() => null)
+    return { ok: response.ok, status: response.status, data }
+  } catch {
+    return { ok: false, status: 0, data: null }
+  }
+}
+
+export function isValidAppwriteLoginBody(body: unknown): body is { email: string; password: string } {
+  if (!body || typeof body !== 'object') return false
+  const candidate = body as Record<string, unknown>
+  return typeof candidate.email === 'string'
+    && candidate.email.trim().length > 3
+    && candidate.email.trim().length <= 254
+    && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(candidate.email.trim())
+    && typeof candidate.password === 'string'
+    && candidate.password.length >= 8
+    && candidate.password.length <= 256
+}
+
