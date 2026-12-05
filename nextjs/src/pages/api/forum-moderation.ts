@@ -1,7 +1,8 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { createClient } from '@supabase/supabase-js'
 import { consumeApiRateLimit } from '../../lib/rateLimit'
-import { shouldBlockRepeatedSubmission } from '../../lib/spamGuard'
+import { createHash } from 'crypto'
+import { normalizeSpamContent } from '../../lib/spamGuard'
 
 export const config = { api: { bodyParser: { sizeLimit: '12kb' } } }
 
@@ -39,16 +40,17 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (rateAllowed === null) return res.status(503).json({ error: 'rate_limit_check_unavailable' })
     if (!rateAllowed) return res.status(429).json({ error: 'rate_limit_exceeded', retry_after_seconds: 60 })
 
-    // Catch repeated identical submissions without classifying normal discussion as harmful.
-    const duplicateSince = new Date(Date.now() - 10 * 60 * 1000).toISOString()
-    const { count: recentDuplicates, error: duplicateCheckError } = await db
-      .from('ai_moderation_logs')
-      .select('id', { count: 'exact', head: true })
-      .eq('user_id', userData.user.id)
-      .eq('content', content)
-      .gte('created_at', duplicateSince)
-    if (duplicateCheckError) return res.status(503).json({ error: 'spam_check_unavailable' })
-    if (shouldBlockRepeatedSubmission(recentDuplicates ?? 0)) {
+    // Fingerprint normalized text and use the database's advisory-lock rate limiter.
+    // This is atomic across concurrent requests and catches case/whitespace variants.
+    const fingerprint = createHash('sha256').update(normalizeSpamContent(content)).digest('hex')
+    const duplicateAllowed = await consumeApiRateLimit(
+      db,
+      'forum-duplicate:' + userData.user.id + ':' + fingerprint,
+      2,
+      600,
+    )
+    if (duplicateAllowed === null) return res.status(503).json({ error: 'spam_check_unavailable' })
+    if (!duplicateAllowed) {
       const { error: spamLogError } = await db.from('ai_moderation_logs').insert({
         user_id: userData.user.id,
         content,
