@@ -3,7 +3,9 @@ import {
   appwriteServerRequest,
   getAppwriteDatabaseId,
   getAppwriteServerConfig,
+  getAppwriteSessionCookieName,
   isSameOriginRequest,
+  serializeAppwriteSessionCookie,
 } from '../../../lib/appwriteServer'
 
 function validBody(body: unknown): body is { email: string; password: string; username: string; age: number } {
@@ -93,37 +95,26 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(503).json({ error: 'appwrite_profile_creation_failed' })
   }
 
-  // Appwrite requires an authenticated account to request the verification email.
-  // Create a short-lived session only for that request, then revoke it: an
-  // unverified account must never receive an application session cookie.
+  // Appwrite fallback accounts are usable immediately: no verification email
+  // is requested and no emailVerification flag is required for a session.
   const session = await appwriteServerRequest(config, 'account/sessions/email', {
     method: 'POST',
     body: { email, password: req.body.password },
   })
-  if (!session.ok || typeof session.data?.secret !== 'string') {
-    return res.status(201).json({
-      accountCreated: true,
-      authenticated: false,
-      verificationRequired: true,
-      verificationEmailSent: false,
-    })
+  if (!session.ok || typeof session.data?.secret !== 'string' || typeof session.data?.expire !== 'string') {
+    return res.status(201).json({ accountCreated: true, authenticated: false, verificationRequired: false })
   }
 
-  const origin = new URL(req.headers.origin as string).origin
-  const verification = await appwriteServerRequest(config, 'account/verification', {
-    method: 'POST',
-    sessionSecret: session.data.secret,
-    body: { url: `${origin}/auth/verify` },
-  })
-  await appwriteServerRequest(config, 'account/sessions/current', {
-    method: 'DELETE',
-    sessionSecret: session.data.secret,
-  })
+  try {
+    res.setHeader('Set-Cookie', serializeAppwriteSessionCookie(
+      getAppwriteSessionCookieName(config.projectId),
+      session.data.secret,
+      session.data.expire,
+      process.env.NODE_ENV === 'production',
+    ))
+  } catch {
+    return res.status(201).json({ accountCreated: true, authenticated: false, verificationRequired: false })
+  }
 
-  return res.status(201).json({
-    accountCreated: true,
-    authenticated: false,
-    verificationRequired: true,
-    verificationEmailSent: verification.ok,
-  })
+  return res.status(201).json({ accountCreated: true, authenticated: true, verificationRequired: false })
 }
