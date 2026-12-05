@@ -1,4 +1,5 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
+import { randomUUID } from 'crypto'
 import {
   appwriteServerRequest,
   getAppwriteServerConfig,
@@ -35,7 +36,7 @@ async function getRow(config: NonNullable<ReturnType<typeof getAppwriteServerCon
   return appwriteServerRequest(config, `tablesdb/${encodeURIComponent(DATABASE)}/tables/${encodeURIComponent(table)}/rows/${encodeURIComponent(id)}`, { useApiKey: true })
 }
 async function createRow(config: NonNullable<ReturnType<typeof getAppwriteServerConfig>>, table: string, data: Row, permissions: string[]) {
-  const rowId = crypto.randomUUID()
+  const rowId = randomUUID()
   return appwriteServerRequest(config, `tablesdb/${encodeURIComponent(DATABASE)}/tables/${encodeURIComponent(table)}/rows`, {
     method: 'POST', useApiKey: true,
     body: { rowId, data: { ...data, id: rowId }, permissions },
@@ -123,7 +124,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       if (blocks.length || reverseBlocks.length) return res.status(403).json({ error: 'member_unavailable' })
       const existing = [...sent, ...received].find(r => r.status === 'accepted' || r.status === 'pending')
       if (existing) return res.status(409).json({ error: existing.status === 'accepted' ? 'already_friends' : 'request_exists' })
-      const created = await createRow(config, TABLES.friends, { id: crypto.randomUUID(), sender_id: uid, recipient_id: target, status: 'pending', created_at: now, updated_at: now }, [`read("user:${uid}")`, `read("user:${target}")`, `update("user:${target}")`])
+      const created = await createRow(config, TABLES.friends, { id: randomUUID(), sender_id: uid, recipient_id: target, status: 'pending', created_at: now, updated_at: now }, [`read("user:${uid}")`, `read("user:${target}")`, `update("user:${target}")`])
       if (!created.ok) return res.status(503).json({ error: 'friend_request_failed' })
       return res.status(201).json({ ok: true })
     }
@@ -158,7 +159,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         list(config, TABLES.blocks, [query('equal', 'blocker_id', [target]), query('equal', 'blocked_id', [uid])]),
       ])
       if ((!friendA.length && !friendB.length) || blockA.length || blockB.length) return res.status(403).json({ error: 'friendship_required' })
-      const created = await createRow(config, TABLES.messages, { id: crypto.randomUUID(), sender: uid, recipient: target, subject: typeof body.subject === 'string' ? body.subject.slice(0, 100) : 'Message', body: message, is_read: false, is_flagged: false, created_at: now, updated_at: now }, [`read("user:${uid}")`, `read("user:${target}")`, `update("user:${target}")`])
+      const created = await createRow(config, TABLES.messages, { id: randomUUID(), sender: uid, recipient: target, subject: typeof body.subject === 'string' ? body.subject.slice(0, 100) : 'Message', body: message, is_read: false, is_flagged: false, created_at: now, updated_at: now }, [`read("user:${uid}")`, `read("user:${target}")`, `update("user:${target}")`])
       if (!created.ok) return res.status(503).json({ error: 'message_send_failed' })
       return res.status(201).json({ ok: true })
     }
