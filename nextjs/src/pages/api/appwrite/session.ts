@@ -3,6 +3,7 @@ import {
   appwriteServerRequest,
   getAppwriteServerConfig,
   getAppwriteSessionCookieName,
+  isSameOriginRequest,
   serializeExpiredCookie,
 } from '../../../lib/appwriteServer'
 
@@ -25,6 +26,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const secret = readCookie(req, cookieName)
 
   if (req.method === 'DELETE') {
+    if (!isSameOriginRequest(req)) return res.status(403).json({ error: 'origin_not_allowed' })
     if (!secret) return res.status(200).json({ signedOut: true })
     await appwriteServerRequest(config, 'account/sessions/current', {
       method: 'DELETE',
