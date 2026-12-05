@@ -43,9 +43,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (!secret) return res.status(401).json({ authenticated: false })
 
   const result = await appwriteServerRequest(config, 'account', { sessionSecret: secret })
-  if (!result.ok || !result.data?.$id) {
+  if (!result.ok || !result.data?.$id || result.data?.emailVerification !== true) {
     res.setHeader('Set-Cookie', serializeExpiredCookie(cookieName, process.env.NODE_ENV === 'production'))
-    return res.status(401).json({ authenticated: false })
+    return res.status(401).json({ authenticated: false, error: 'unauthenticated_or_unverified' })
   }
   return res.status(200).json({
     authenticated: true,
@@ -53,7 +53,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       id: String(result.data.$id),
       email: typeof result.data.email === 'string' ? result.data.email : '',
       name: typeof result.data.name === 'string' ? result.data.name : '',
-      emailVerification: result.data.emailVerification === true,
+      emailVerification: true,
     },
   })
 }
