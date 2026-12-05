@@ -23,9 +23,9 @@ export async function moderateForumContent(content: string): Promise<{ allowed: 
     if (!response.ok) {
       return {
         allowed: false,
-        message: response.status === 503
-          ? 'La protection du forum n’est pas encore configurée. Réessaie plus tard.'
-          : 'La vérification automatique a échoué. Ton texte n’a pas été publié ; réessaie.',
+        message: typeof result.message === 'string' ? result.message : response.status === 503
+          ? 'La protection anti-spam n’est pas encore configurée. Réessaie plus tard.'
+          : response.status === 429 ? 'Tu publies trop rapidement. Attends un peu avant de réessayer.' : 'La vérification automatique a échoué. Ton texte n’a pas été publié ; réessaie.',
       }
     }
 
