@@ -158,7 +158,7 @@ export default function AuthPage() {
             })
             const fallback = await fallbackResponse.json().catch(() => null)
             if (fallbackResponse.ok && fallback?.authenticated) {
-              await router.replace('/appwrite-access')
+              await router.replace('/appwrite-community')
               setLoading(false)
               return
             }
