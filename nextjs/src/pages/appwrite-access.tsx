@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import Head from 'next/head'
+import Link from 'next/link'
 import { useRouter } from 'next/router'
 
 type AccountData = {
@@ -72,7 +73,7 @@ export default function AppwriteAccessPage() {
         <p><strong>Accès limité pour le moment</strong></p>
         <p>Ta connexion Appwrite fonctionne indépendamment de Supabase. En revanche, les discussions, publications, notifications et autres données du site utilisent encore Supabase : elles ne sont pas encore accessibles depuis ce compte de secours. Nous ne les ouvrons pas tant que leurs autorisations et leur synchronisation ne sont pas sécurisées.</p>
         <button type="button" onClick={signOut} disabled={signingOut}>{signingOut ? 'Déconnexion…' : 'Se déconnecter'}</button>
-        <p><a href="/auth">Retour à la connexion</a></p>
+        <p><Link href="/auth">Retour à la connexion</Link></p>
       </section>
     </main>
   </>
