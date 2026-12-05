@@ -171,7 +171,11 @@ export default function AuthPage() {
                 ? "Supabase est indisponible. Aucun compte de secours correspondant n'a pu être connecté avec ces identifiants."
                 : "Adresse e-mail ou mot de passe incorrect.")
             } else {
-              setMessage("La connexion de secours ne répond pas pour le moment. Réessaie dans quelques instants.")
+              const upstreamStatus = Number(fallback?.upstreamStatus || 0)
+              const upstreamType = typeof fallback?.upstreamType === 'string' ? fallback.upstreamType : ''
+              setMessage(upstreamStatus
+                ? `Le serveur Appwrite refuse la connexion (HTTP ${upstreamStatus}${upstreamType ? ` · ${upstreamType}` : ''}).`
+                : "La connexion de secours ne répond pas pour le moment. Réessaie dans quelques instants.")
             }
           } catch {
             setMessage("La connexion de secours ne répond pas pour le moment. Réessaie dans quelques instants.")
