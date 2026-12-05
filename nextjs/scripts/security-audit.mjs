@@ -91,7 +91,7 @@ if (fs.existsSync(ageAndDefaultsMigrationPath)) {
   const sql = fs.readFileSync(ageAndDefaultsMigrationPath, 'utf8')
   check(/create trigger profiles_prevent_self_age_change/i.test(sql), 'Existing profile ages are protected from self-editing')
   check(/alter default privileges for role postgres in schema public/i.test(sql), 'Postgres future-object defaults are hardened')
-  check(/alter default privileges for role supabase_admin in schema public/i.test(sql), 'Supabase admin future-object defaults are hardened')
+  check(!/alter default privileges for role supabase_admin in schema public/i.test(sql), 'Migration avoids altering supabase_admin defaults without role membership')
   check(/not exists\s*\(\s*select 1\s*from public\.blocks/i.test(sql), 'Public friend count excludes blocked relationships')
 }
 
