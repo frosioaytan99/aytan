@@ -121,6 +121,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       if (!target || target === uid) return res.status(400).json({ error: 'invalid_recipient' })
       const profile = await getRow(config, TABLES.profiles, target)
       if (!profile.ok || !profile.data?.$id) return res.status(404).json({ error: 'member_not_found' })
+      const recentRequests = await list(config, TABLES.friends, [query('equal', 'sender_id', [uid]), query('greaterThanEqual', 'created_at', [new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()])], 21)
+      if (recentRequests.length >= 20) return res.status(429).json({ error: 'friend_request_rate_limited' })
       const [sent, received, blocks] = await Promise.all([
         list(config, TABLES.friends, [query('equal', 'sender_id', [uid]), query('equal', 'recipient_id', [target])]),
         list(config, TABLES.friends, [query('equal', 'sender_id', [target]), query('equal', 'recipient_id', [uid])]),
@@ -165,6 +167,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const target = typeof body.target_id === 'string' ? body.target_id : ''
       const message = typeof body.message === 'string' ? body.message.trim() : ''
       if (!target || target === uid || !message || message.length > 3000) return res.status(400).json({ error: 'invalid_message' })
+      const recentMessages = await list(config, TABLES.messages, [query('equal', 'sender', [uid]), query('greaterThanEqual', 'created_at', [new Date(Date.now() - 60 * 1000).toISOString()])], 11)
+      if (recentMessages.length >= 10) return res.status(429).json({ error: 'message_rate_limited' })
       const [friendA, friendB, blockA, blockB] = await Promise.all([
         list(config, TABLES.friends, [query('equal', 'sender_id', [uid]), query('equal', 'recipient_id', [target]), query('equal', 'status', ['accepted'])]),
         list(config, TABLES.friends, [query('equal', 'sender_id', [target]), query('equal', 'recipient_id', [uid]), query('equal', 'status', ['accepted'])]),
