@@ -14,7 +14,12 @@ export type AppwriteServerConfig = {
 }
 
 export function getAppwriteServerConfig(requireApiKey = true): AppwriteServerConfig | null {
-  const endpoint = (process.env.APPWRITE_ENDPOINT || 'https://fra.cloud.appwrite.io/v1').trim().replace(/\/+$/, '')
+  // Appwrite Cloud projects must use their regional endpoint. The unqualified
+  // cloud.appwrite.io host is not the Frankfurt endpoint for this project.
+  const configuredEndpoint = (process.env.APPWRITE_ENDPOINT || 'https://fra.cloud.appwrite.io/v1').trim()
+  const endpoint = configuredEndpoint
+    .replace(/^https:\/\/cloud\.appwrite\.io(?=\/|$)/i, 'https://fra.cloud.appwrite.io')
+    .replace(/\/+$/, '')
   const projectId = process.env.APPWRITE_PROJECT_ID?.trim() || DEFAULT_APPWRITE_PROJECT_ID
   const apiKey = process.env.APPWRITE_API_KEY?.trim() || ''
   if (!endpoint || !projectId || (requireApiKey && !apiKey)) return null
@@ -102,4 +107,3 @@ export function isValidAppwriteLoginBody(body: unknown): body is { email: string
     && candidate.password.length >= 8
     && candidate.password.length <= 256
 }
-
