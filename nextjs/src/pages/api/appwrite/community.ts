@@ -35,9 +35,10 @@ async function getRow(config: NonNullable<ReturnType<typeof getAppwriteServerCon
   return appwriteServerRequest(config, `tablesdb/${encodeURIComponent(DATABASE)}/tables/${encodeURIComponent(table)}/rows/${encodeURIComponent(id)}`, { useApiKey: true })
 }
 async function createRow(config: NonNullable<ReturnType<typeof getAppwriteServerConfig>>, table: string, data: Row, permissions: string[]) {
+  const rowId = crypto.randomUUID()
   return appwriteServerRequest(config, `tablesdb/${encodeURIComponent(DATABASE)}/tables/${encodeURIComponent(table)}/rows`, {
     method: 'POST', useApiKey: true,
-    body: { rowId: crypto.randomUUID(), data, permissions },
+    body: { rowId, data: { ...data, id: rowId }, permissions },
   })
 }
 async function updateRow(config: NonNullable<ReturnType<typeof getAppwriteServerConfig>>, table: string, id: string, data: Row) {
@@ -94,10 +95,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const ids = [...new Set([...friendRows.map(r => r.sender_id === uid ? r.recipient_id : r.sender_id), ...messages.map(r => r.sender === uid ? r.recipient : r.sender)])]
         .filter(id => id && !blocked.has(id))
       const people = ids.length ? await list(config, TABLES.profiles, [query('equal', 'id', ids)], Math.min(ids.length, 100)) : []
-      const profiles = Object.fromEntries(people.filter(p => canReadProfile(p, uid)).map(p => [p.id, safeProfile(p)]))
+      const acceptedIds = new Set(friendRows.filter(r => r.status === 'accepted').map(r => r.sender_id === uid ? r.recipient_id : r.sender_id))
+      const profiles = Object.fromEntries(people.filter(p => p.id === uid || p.is_private !== true || acceptedIds.has(p.id)).map(p => [p.id, safeProfile(p)]))
       const visibleFriends = friendRows.filter(r => !blocked.has(r.sender_id === uid ? r.recipient_id : r.sender_id))
         .map(r => ({ id: r.$id || r.id, sender_id: r.sender_id, recipient_id: r.recipient_id, status: r.status, created_at: r.created_at, person: profiles[r.sender_id === uid ? r.recipient_id : r.sender_id] || null }))
-      const visibleMessages = messages.filter(m => !blocked.has(m.sender === uid ? m.recipient : m.sender)).map(safeMessage)
+      const visibleMessages = messages.filter(m => { const other = m.sender === uid ? m.recipient : m.sender; return !blocked.has(other) && acceptedIds.has(other) }).map(safeMessage)
       return res.status(200).json({ user: { id: uid, email: account.data.email || '' }, profile: safeProfile(own.data), friends: visibleFriends, messages: visibleMessages, limitedMode: true })
     }
 
