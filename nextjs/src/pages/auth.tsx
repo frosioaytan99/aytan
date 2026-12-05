@@ -146,7 +146,10 @@ export default function AuthPage() {
         const messageText = String(error.message || '').toLowerCase()
         const infrastructureFailure = status === 0 || status >= 500
           || /fetch failed|network|timeout|temporarily unavailable|failed to fetch/.test(messageText)
-        if (infrastructureFailure) {
+        const invalidSupabaseCredentials = /invalid login credentials|invalid credentials/.test(messageText)
+        // Les comptes créés uniquement dans Appwrite doivent rester connectables
+        // même après le rétablissement de Supabase.
+        if (infrastructureFailure || invalidSupabaseCredentials) {
           try {
             const fallbackResponse = await fetch('/api/appwrite/login', {
               method: 'POST',
@@ -162,12 +165,14 @@ export default function AuthPage() {
             if (fallbackResponse.status === 403 && fallback?.error === 'email_verification_required') {
               setMessage("Ton compte de secours existe, mais ton adresse e-mail n'est pas encore vérifiée. Ouvre le lien reçu par e-mail.")
             } else if (fallbackResponse.status === 401) {
-              setMessage("Supabase est indisponible. Aucun compte de secours correspondant n'a pu être connecté avec ces identifiants.")
+              setMessage(infrastructureFailure
+                ? "Supabase est indisponible. Aucun compte de secours correspondant n'a pu être connecté avec ces identifiants."
+                : "Adresse e-mail ou mot de passe incorrect.")
             } else {
-              setMessage("Supabase est indisponible et la connexion de secours ne répond pas pour le moment. Réessaie dans quelques instants.")
+              setMessage("La connexion de secours ne répond pas pour le moment. Réessaie dans quelques instants.")
             }
           } catch {
-            setMessage("Supabase est indisponible et la connexion de secours ne répond pas. Réessaie dans quelques instants.")
+            setMessage("La connexion de secours ne répond pas pour le moment. Réessaie dans quelques instants.")
           }
         } else {
           setMessage(`Connexion impossible : ${error.message}`)
