@@ -75,7 +75,9 @@ export default async function handler(
     appwriteEndpoint && appwriteProjectId && appwriteDatabaseId && appwriteApiKey,
   )
 
-  const supabaseHeaders = supabaseConfigured ? { apikey: supabaseAnonKey } : {}
+  const supabaseHeaders = supabaseConfigured
+    ? { apikey: supabaseAnonKey, Authorization: `Bearer ${supabaseAnonKey}` }
+    : {}
   const appwriteHeaders = appwriteConfigured
     ? {
         'X-Appwrite-Project': appwriteProjectId,
@@ -101,13 +103,13 @@ export default async function handler(
       ? probe(`${supabaseBase}/storage/v1/bucket`, supabaseHeaders)
       : Promise.resolve(false),
     appwriteConfigured
-      ? probe(appwriteUrl(appwriteEndpoint, 'users?queries[]=%7B%22method%22%3A%22limit%22%2C%22values%22%3A%5B1%5D%7D'), appwriteHeaders)
+      ? probe(appwriteUrl(appwriteEndpoint, 'users?queries[]=limit%281%29'), appwriteHeaders)
       : Promise.resolve(false),
     appwriteConfigured
-      ? probe(appwriteUrl(appwriteEndpoint, `tablesdb/${encodeURIComponent(appwriteDatabaseId)}/tables?queries[]=%7B%22method%22%3A%22limit%22%2C%22values%22%3A%5B1%5D%7D`), appwriteHeaders)
+      ? probe(appwriteUrl(appwriteEndpoint, `tablesdb/${encodeURIComponent(appwriteDatabaseId)}/tables?queries[]=limit%281%29`), appwriteHeaders)
       : Promise.resolve(false),
     appwriteConfigured
-      ? probe(appwriteUrl(appwriteEndpoint, 'storage/buckets?queries[]=%7B%22method%22%3A%22limit%22%2C%22values%22%3A%5B1%5D%7D'), appwriteHeaders)
+      ? probe(appwriteUrl(appwriteEndpoint, 'storage/buckets?queries[]=limit%281%29'), appwriteHeaders)
       : Promise.resolve(false),
   ])
 
