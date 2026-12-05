@@ -50,12 +50,12 @@ export default function App({ Component, pageProps }: AppProps) {
   const [authChecked, setAuthChecked] = useState(false)
   const [accountMenuOpen, setAccountMenuOpen] = useState(false)
   const router = useRouter()
-  const memberPage = router.pathname !== '/' && router.pathname !== '/auth' && router.pathname !== '/404' && router.pathname !== '/guide'
+  const memberPage = router.pathname !== '/' && router.pathname !== '/auth' && router.pathname !== '/404' && router.pathname !== '/guide' && router.pathname !== '/appwrite-access'
   const navItems = isAdmin ? [menuItems.find(item=>item[0]==='Administration')!, ...menuItems.filter(item=>item[0]!=='Administration')] : menuItems.filter(item=>item[0]!=='Administration')
 
   useEffect(() => {
     if (!router.isReady) return
-    const publicPaths = ['/', '/auth', '/404', '/reset-password', '/account-suspended', '/guide']
+    const publicPaths = ['/', '/auth', '/404', '/reset-password', '/account-suspended', '/guide', '/appwrite-access']
     if (publicPaths.includes(router.pathname)) {
       setAuthChecked(true)
       return
@@ -66,11 +66,31 @@ export default function App({ Component, pageProps }: AppProps) {
       const next = encodeURIComponent(router.asPath || '/feed')
       router.replace('/auth?next=' + next)
     }
-    supabase.auth.getSession().then(({ data }) => {
-      if (!active) return
-      if (!data.session) redirectToLogin()
-      else setAuthChecked(true)
-    })
+    const checkAuthentication = async () => {
+      try {
+        const { data } = await supabase.auth.getSession()
+        if (!active) return
+        if (data.session) {
+          setAuthChecked(true)
+          return
+        }
+      } catch {
+        // If Supabase is unreachable, check the independent Appwrite session below.
+      }
+      try {
+        const response = await fetch('/api/appwrite/session', { cache: 'no-store' })
+        const result = await response.json().catch(() => null)
+        if (!active) return
+        if (response.ok && result?.authenticated) {
+          await router.replace('/appwrite-access')
+          return
+        }
+      } catch {
+        // Neither identity provider could confirm a session.
+      }
+      if (active) redirectToLogin()
+    }
+    void checkAuthentication()
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (!active || event !== 'SIGNED_OUT' || publicPaths.includes(router.pathname)) return
       setAuthChecked(false)
