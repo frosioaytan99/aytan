@@ -75,5 +75,6 @@ as $function$
   end;
 $function$;
 
-revoke execute on function public.get_public_friend_count(uuid) from public;
-grant execute on function public.get_public_friend_count(uuid) to anon, authenticated, service_role;
+-- The profile page requires a signed-in user, so this aggregate RPC does not need anon access.
+revoke execute on function public.get_public_friend_count(uuid) from public, anon;
+grant execute on function public.get_public_friend_count(uuid) to authenticated, service_role;
