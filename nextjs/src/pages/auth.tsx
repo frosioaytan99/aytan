@@ -111,10 +111,12 @@ export default function AuthPage() {
               body: JSON.stringify({ email: cleanEmail, password, username: cleanUsername, age: parsedAge }),
             })
             const fallback = await fallbackResponse.json().catch(() => null)
-            if (fallbackResponse.ok && fallback?.accountCreated) {
-              setMessage(fallback.verificationEmailSent
-                ? "Compte créé avec le système de secours. Vérifie ton adresse e-mail. Tu pourras ensuite te connecter à ton espace de secours ; les fonctions membres restent temporairement indisponibles."
-                : "Compte créé avec le système de secours, mais l'e-mail de vérification n'a pas été confirmé. La connexion sera possible après validation de ton adresse.")
+            if (fallbackResponse.ok && fallback?.accountCreated && fallback?.authenticated) {
+              await router.replace('/appwrite-community')
+              setLoading(false)
+              return
+            } else if (fallbackResponse.ok && fallback?.accountCreated) {
+              setMessage("Compte créé. Tu peux maintenant te connecter sans vérifier ton adresse e-mail.")
             } else if (fallbackResponse.status === 409) {
               setMessage("Cette adresse e-mail ou cet identifiant existe déjà dans le système de secours. Essaie un autre identifiant ou adresse.")
             } else {
@@ -164,9 +166,7 @@ export default function AuthPage() {
               setLoading(false)
               return
             }
-            if (fallbackResponse.status === 403 && fallback?.error === 'email_verification_required') {
-              setMessage("Ton compte de secours existe, mais ton adresse e-mail n'est pas encore vérifiée. Ouvre le lien reçu par e-mail.")
-            } else if (fallbackResponse.status === 401) {
+            if (fallbackResponse.status === 401) {
               setMessage(infrastructureFailure
                 ? "Supabase est indisponible. Aucun compte de secours correspondant n'a pu être connecté avec ces identifiants."
                 : "Adresse e-mail ou mot de passe incorrect.")
