@@ -36,3 +36,16 @@ test('normalizes usernames consistently with the sign-up rules', () => {
   assert.equal(normalizeUsername('  @@Aytan_42  '), 'aytan_42');
   assert.equal(normalizeUsername(null), '');
 });
+
+test('converts the profiles gallery_urls string array to JSON text and back', () => {
+  const source = { gallery_urls: ['private-media:user/photo-1.png', 'https://cdn.example/image.png'] };
+  const appwrite = toAppwriteData('profiles', source);
+  assert.equal(appwrite.gallery_urls, JSON.stringify(source.gallery_urls));
+  assert.deepEqual(toSupabaseData('profiles', appwrite), source);
+  assert.deepEqual(source.gallery_urls, ['private-media:user/photo-1.png', 'https://cdn.example/image.png']);
+});
+
+test('rejects malformed profile gallery URL data', () => {
+  assert.throws(() => toAppwriteData('profiles', { gallery_urls: 'not-an-array' }), /Invalid string array/);
+  assert.throws(() => toSupabaseData('profiles', { gallery_urls: '[]' }), /Invalid string array/);
+});
