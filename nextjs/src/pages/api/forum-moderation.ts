@@ -1,6 +1,8 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { createClient } from '@supabase/supabase-js'
 import { consumeApiRateLimit } from '../../lib/rateLimit'
+import { createHash } from 'crypto'
+import { normalizeSpamContent } from '../../lib/spamGuard'
 
 export const config = { api: { bodyParser: { sizeLimit: '12kb' } } }
 
@@ -37,6 +39,35 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const rateAllowed = await consumeApiRateLimit(db, 'forum-moderation:' + userData.user.id, 12, 60)
     if (rateAllowed === null) return res.status(503).json({ error: 'rate_limit_check_unavailable' })
     if (!rateAllowed) return res.status(429).json({ error: 'rate_limit_exceeded', retry_after_seconds: 60 })
+
+    // Fingerprint normalized text and use the database's advisory-lock rate limiter.
+    // This is atomic across concurrent requests and catches case/whitespace variants.
+    const fingerprint = createHash('sha256').update(normalizeSpamContent(content)).digest('hex')
+    const duplicateAllowed = await consumeApiRateLimit(
+      db,
+      'forum-duplicate:' + userData.user.id + ':' + fingerprint,
+      2,
+      600,
+    )
+    if (duplicateAllowed === null) return res.status(503).json({ error: 'spam_check_unavailable' })
+    if (!duplicateAllowed) {
+      const { error: spamLogError } = await db.from('ai_moderation_logs').insert({
+        user_id: userData.user.id,
+        content,
+        allowed: false,
+        flagged: true,
+        categories: { spam: true },
+        category_scores: {},
+        decision: 'automatic',
+      })
+      if (spamLogError) return res.status(503).json({ error: 'moderation_log_unavailable' })
+      return res.status(429).json({
+        error: 'repeated_content',
+        message: 'Ce même message a déjà été envoyé récemment. Modifie-le avant de le republier.',
+        retry_after_seconds: 600,
+      })
+    }
+
     const { data: settings, error: settingsError } = await db.from('ai_moderation_settings')
       .select('enabled,blocked_categories').eq('id', true).single()
     if (settingsError || !settings) return res.status(503).json({ error: 'moderation_settings_unavailable' })
