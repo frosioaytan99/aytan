@@ -46,8 +46,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(503).json({ error: 'profile_store_unavailable' })
   }
 
+  // Appwrite TablesDB returns row columns at the top level (not inside `data`).
+  // Keep the nested fallback for compatibility with older/custom response wrappers.
   const row = profile.data
-  const data = row.data && typeof row.data === 'object' ? row.data : {}
+  const data = row.data && typeof row.data === 'object' ? row.data : row
   return res.status(200).json({
     user: { id: userId, email: account.data.email || '' },
     profile: {
