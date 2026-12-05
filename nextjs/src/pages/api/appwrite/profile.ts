@@ -2,6 +2,7 @@ import type { NextApiRequest, NextApiResponse } from 'next'
 import {
   appwriteServerRequest,
   getAppwriteDatabaseId,
+  getAppwriteDatabaseId,
   getAppwriteServerConfig,
   getAppwriteSessionCookieName,
 } from '../../../lib/appwriteServer'
