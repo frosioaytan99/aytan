@@ -36,11 +36,11 @@ export function serializeAppwriteSessionCookie(
   secure: boolean,
 ): string {
   const expiry = new Date(expire)
-  if (!secret || Number.isNaN(expiry.getTime()) || expiry.getTime() <= Date.now()) {
+  if (!/^[A-Za-z0-9._~-]{16,512}$/.test(secret) || Number.isNaN(expiry.getTime()) || expiry.getTime() <= Date.now()) {
     throw new TypeError('Invalid Appwrite session')
   }
   const maxAge = Math.max(0, Math.floor((expiry.getTime() - Date.now()) / 1000))
-  return `${name}=${encodeURIComponent(secret)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}; Expires=${expiry.toUTCString()}${secure ? '; Secure' : ''}`
+  return `${name}=${secret}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}; Expires=${expiry.toUTCString()}${secure ? '; Secure' : ''}`
 }
 
 export function serializeExpiredCookie(name: string, secure: boolean): string {
@@ -48,7 +48,7 @@ export function serializeExpiredCookie(name: string, secure: boolean): string {
 }
 
 export function appwriteCookieHeader(projectId: string, secret: string): string {
-  return `${getAppwriteSessionCookieName(projectId)}=${encodeURIComponent(secret)}`
+  return `${getAppwriteSessionCookieName(projectId)}=${secret}`
 }
 
 export async function appwriteServerRequest(
