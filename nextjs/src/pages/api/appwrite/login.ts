@@ -26,7 +26,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     body: { email: req.body.email.trim().toLowerCase(), password: req.body.password },
   })
   if (!result.ok) {
-    if (result.status === 401 || result.status === 404) return res.status(401).json({ error: 'invalid_credentials' })
+    // Keep diagnostics server-side and never log credentials, email addresses, or session secrets.
+    console.error('[Appwrite login] request failed', {
+      status: result.status,
+      type: typeof result.data?.type === 'string' ? result.data.type : 'unknown',
+      code: typeof result.data?.code === 'number' ? result.data.code : null,
+    })
+    if (result.status === 400 || result.status === 401 || result.status === 404) {
+      return res.status(401).json({ error: 'invalid_credentials' })
+    }
     if (result.status === 429) return res.status(429).json({ error: 'too_many_attempts' })
     return res.status(503).json({ error: 'appwrite_auth_unavailable' })
   }
