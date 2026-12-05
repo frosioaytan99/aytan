@@ -34,6 +34,18 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(503).json({ error: 'invalid_session_response' })
   }
 
+  // Do not issue an application session before the address has been verified.
+  const account = await appwriteServerRequest(config, 'account', {
+    sessionSecret: result.data.secret,
+  })
+  if (!account.ok || account.data?.emailVerification !== true) {
+    await appwriteServerRequest(config, 'account/sessions/current', {
+      method: 'DELETE',
+      sessionSecret: result.data.secret,
+    })
+    return res.status(403).json({ error: 'email_verification_required' })
+  }
+
   try {
     res.setHeader('Set-Cookie', serializeAppwriteSessionCookie(
       getAppwriteSessionCookieName(config.projectId),
