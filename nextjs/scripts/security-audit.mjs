@@ -83,6 +83,18 @@ if (fs.existsSync(rateLimitMigrationPath)) {
   check(/grant execute on function public\.consume_api_rate_limit\(text, integer, integer\) to service_role/i.test(sql), 'Atomic rate-limit RPC is restricted to service_role')
 }
 
+
+const ageAndDefaultsMigrationPath = path.join(repoRoot, 'supabase/migrations/20261205120000_harden_profile_age_and_default_acl.sql')
+check(fs.existsSync(ageAndDefaultsMigrationPath), 'Profile-age/default-privileges hardening migration exists')
+
+if (fs.existsSync(ageAndDefaultsMigrationPath)) {
+  const sql = fs.readFileSync(ageAndDefaultsMigrationPath, 'utf8')
+  check(/create trigger profiles_prevent_self_age_change/i.test(sql), 'Existing profile ages are protected from self-editing')
+  check(/alter default privileges for role postgres in schema public/i.test(sql), 'Postgres future-object defaults are hardened')
+  check(/alter default privileges for role supabase_admin in schema public/i.test(sql), 'Supabase admin future-object defaults are hardened')
+  check(/not exists\s*\(\s*select 1\s*from public\.blocks/i.test(sql), 'Public friend count excludes blocked relationships')
+}
+
 for (const result of checks) {
   process.stdout.write(`${result.ok ? 'PASS' : 'FAIL'}  ${result.message}\n`)
 }
