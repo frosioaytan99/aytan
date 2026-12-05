@@ -1,6 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { createClient } from '@supabase/supabase-js'
 import { consumeApiRateLimit } from '../../lib/rateLimit'
+import { shouldBlockRepeatedSubmission } from '../../lib/spamGuard'
 
 export const config = { api: { bodyParser: { sizeLimit: '12kb' } } }
 
@@ -37,6 +38,34 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const rateAllowed = await consumeApiRateLimit(db, 'forum-moderation:' + userData.user.id, 12, 60)
     if (rateAllowed === null) return res.status(503).json({ error: 'rate_limit_check_unavailable' })
     if (!rateAllowed) return res.status(429).json({ error: 'rate_limit_exceeded', retry_after_seconds: 60 })
+
+    // Catch repeated identical submissions without classifying normal discussion as harmful.
+    const duplicateSince = new Date(Date.now() - 10 * 60 * 1000).toISOString()
+    const { count: recentDuplicates, error: duplicateCheckError } = await db
+      .from('ai_moderation_logs')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', userData.user.id)
+      .eq('content', content)
+      .gte('created_at', duplicateSince)
+    if (duplicateCheckError) return res.status(503).json({ error: 'spam_check_unavailable' })
+    if (shouldBlockRepeatedSubmission(recentDuplicates ?? 0)) {
+      const { error: spamLogError } = await db.from('ai_moderation_logs').insert({
+        user_id: userData.user.id,
+        content,
+        allowed: false,
+        flagged: true,
+        categories: { spam: true },
+        category_scores: {},
+        decision: 'automatic',
+      })
+      if (spamLogError) return res.status(503).json({ error: 'moderation_log_unavailable' })
+      return res.status(429).json({
+        error: 'repeated_content',
+        message: 'Ce même message a déjà été envoyé récemment. Modifie-le avant de le republier.',
+        retry_after_seconds: 600,
+      })
+    }
+
     const { data: settings, error: settingsError } = await db.from('ai_moderation_settings')
       .select('enabled,blocked_categories').eq('id', true).single()
     if (settingsError || !settings) return res.status(503).json({ error: 'moderation_settings_unavailable' })
