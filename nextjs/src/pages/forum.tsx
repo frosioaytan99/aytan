@@ -30,8 +30,8 @@ export default function ForumTopicPage(){
   e.preventDefault();if(!body.trim()||!topic||!uid)return;setBusy(true)
   const moderation=await moderateForumContent(body.trim())
   if(!moderation.allowed){setBusy(false);setStatus(moderation.message||'Cette réponse ne peut pas être publiée.');return}
-  const {error}=await supabase.from('forum_replies').insert({topic_id:topic.id,author_id:uid,body:body.trim()})
-  setBusy(false);if(error){setStatus('Impossible de publier la réponse.');return}
+  const {data:createdReply,error}=await supabase.from('forum_replies').insert({topic_id:topic.id,author_id:uid,body:body.trim()}).select('id').single()
+  setBusy(false);if(error||!createdReply){setStatus(error?.code==='PGRST116'?'La protection anti-spam a bloqué cette réponse.':'Impossible de publier la réponse.');return}
   setBody('');setStatus('Réponse publiée !');await load(topic.id,uid)
  }
  async function vote(){
