@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "test": "node --test src/lib/*.test.cjs"
+    "test": "node --test src/lib/*.test.cjs",
+    "security:audit": "node scripts/security-audit.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.0.0",

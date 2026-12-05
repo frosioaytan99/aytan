@@ -36,6 +36,8 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+      - name: Security source guardrails
+        run: npm run security:audit
       - name: ESLint
         run: npm run lint
       - name: Unit tests
