@@ -32,8 +32,8 @@ export default function ForumsPage(){
   e.preventDefault();if(!qTitle.trim()||!qBody.trim()||!userId)return
   setBusy(true);const moderation=await moderateForumContent(qTitle.trim()+'\n\n'+qBody.trim())
   if(!moderation.allowed){setBusy(false);setStatus(moderation.message||'Cette question ne peut pas être publiée.');return}
-  const {error}=await supabase.from('questions').insert({author_id:userId,title:qTitle.trim(),body:qBody.trim()})
-  setBusy(false);if(error){setStatus('Impossible de publier la question.');return}
+  const {data:createdQuestion,error}=await supabase.from('questions').insert({author_id:userId,title:qTitle.trim(),body:qBody.trim()}).select('id').single()
+  setBusy(false);if(error||!createdQuestion){setStatus(error?.code==='PGRST116'?'La protection anti-spam a bloqué cette question.':'Impossible de publier la question.');return}
   setQTitle('');setQBody('');setStatus('Question publiée dans le forum !');await load()
  }
  async function create(e:any){
