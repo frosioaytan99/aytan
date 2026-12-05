@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/router'
 import { supabase } from '../lib/supabaseClient'
+import { moderateForumContent } from '../lib/moderateForumContent'
 import { uploadModeratedCommunityImage } from '../lib/uploadModeratedCommunityImage'
 import MemberAvatar from '../components/MemberAvatar'
 
@@ -348,7 +349,12 @@ export default function ConversationPage(){
  }
  async function send(e:any){
   e.preventDefault();if(!body.trim()||!uid||!other||busy)return
-  setBusy(true);const quoted=replyTo?'↪ Réponse à '+(replyTo.sender===uid?'ton message':'son message')+' : « '+(replyTo.body||replyTo.subject||'').replace(/\s+/g,' ').slice(0,240)+' »\n\n':'';const {data,error}=await supabase.from('messages').insert({sender:uid,recipient:other,subject:'Message',body:quoted+body.trim(),reply_to_id:replyTo?.id||null}).select('id,sender,recipient,subject,body,created_at,is_read,reply_to_id,attachment_path,attachment_type').single()
+  setBusy(true)
+  const quoted=replyTo?'↪ Réponse à '+(replyTo.sender===uid?'ton message':'son message')+' : « '+(replyTo.body||replyTo.subject||'').replace(/\s+/g,' ').slice(0,240)+' »\n\n':''
+  const messageContent=quoted+body.trim()
+  const moderation=await moderateForumContent(messageContent)
+  if(!moderation.allowed){setBusy(false);setStatus(moderation.message||'Ce message ne peut pas être envoyé.');return}
+  const {data,error}=await supabase.from('messages').insert({sender:uid,recipient:other,subject:'Message',body:messageContent,reply_to_id:replyTo?.id||null}).select('id,sender,recipient,subject,body,created_at,is_read,reply_to_id,attachment_path,attachment_type').single()
   setBusy(false)
   if(error){setStatus(error.code==='42501'?'Vous devez être amis pour envoyer un message.':'Envoi impossible : '+error.message);return}
   if(data)setMessages(current=>current.some(item=>item.id===data.id)?current:[...current,data as Msg].sort((a,b)=>new Date(a.created_at).getTime()-new Date(b.created_at).getTime()))
