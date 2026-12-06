@@ -8,6 +8,7 @@ import { supabase } from '../lib/supabaseClient'
 import MemberAvatar from '../components/MemberAvatar'
 import AnimatedBackground from '../components/AnimatedBackground'
 import PushNotifications from '../components/PushNotifications'
+import { startAppwriteAnalytics } from '../lib/appwriteAnalytics'
 
 function NavIcon({name}:{name:string}) {
  const common={width:22,height:22,viewBox:"0 0 24 24",fill:"none",stroke:"currentColor",strokeWidth:1.8,strokeLinecap:"round" as const,strokeLinejoin:"round" as const, "aria-hidden":true as const}
@@ -51,6 +52,7 @@ export default function App({ Component, pageProps }: AppProps) {
   const [authChecked, setAuthChecked] = useState(false)
   const [accountMenuOpen, setAccountMenuOpen] = useState(false)
   const router = useRouter()
+  useEffect(() => { startAppwriteAnalytics() }, [])
   const memberPage = router.pathname !== '/' && router.pathname !== '/auth' && router.pathname !== '/404' && router.pathname !== '/guide' && router.pathname !== '/appwrite-access' && router.pathname !== '/auth/verify'
   const navItems: [string, string, string][] = appwriteSignedIn
     ? [['Accueil','/appwrite-community#home','⌂'],['Amis','/appwrite-community#friends','♧'],['Messages','/appwrite-community#messages','✉']]
