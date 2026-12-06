@@ -52,9 +52,10 @@ export default function App({ Component, pageProps }: AppProps) {
   const [accountMenuOpen, setAccountMenuOpen] = useState(false)
   const router = useRouter()
   const memberPage = router.pathname !== '/' && router.pathname !== '/auth' && router.pathname !== '/404' && router.pathname !== '/guide' && router.pathname !== '/appwrite-access' && router.pathname !== '/auth/verify'
-  const navItems: [string, string, string][] = appwriteSignedIn
-    ? [['Accueil','/appwrite-community#home','⌂'],['Amis','/appwrite-community#friends','♧'],['Messages','/appwrite-community#messages','✉']]
-    : isAdmin ? [menuItems.find(item=>item[0]==='Administration')!, ...menuItems.filter(item=>item[0]!=='Administration')] : menuItems.filter(item=>item[0]!=='Administration')
+  // Les deux fournisseurs d'identité utilisent exactement la même navigation membre.
+  const navItems: [string, string, string][] = isAdmin
+    ? [menuItems.find(item=>item[0]==='Administration')!, ...menuItems.filter(item=>item[0]!=='Administration')]
+    : menuItems.filter(item=>item[0]!=='Administration')
 
   useEffect(() => {
     if (!router.isReady) return
@@ -87,7 +88,8 @@ export default function App({ Component, pageProps }: AppProps) {
         if (!active) return
         if (response.ok && result?.authenticated) {
           setAppwriteSignedIn(true)
-          if (router.pathname !== '/appwrite-community') await router.replace('/appwrite-community')
+          // Conserver l'utilisateur Appwrite sur les pages membres habituelles.
+          if (router.pathname === '/appwrite-community') await router.replace('/feed')
           else setAuthChecked(true)
           return
         }
@@ -336,24 +338,24 @@ export default function App({ Component, pageProps }: AppProps) {
     </div>
     {memberPage && (signedIn || appwriteSignedIn) && <>
       <aside className="desktop-community-header" aria-label="Menu principal">
-        <Link prefetch={false} href={appwriteSignedIn?'/appwrite-community#home':'/feed'} className="desktop-brand" aria-label="Weshbien2, accueil"><WeshbienLogo /><span>weshbien2.</span></Link>
+        <Link prefetch={false} href={'/feed'} className="desktop-brand" aria-label="Weshbien2, accueil"><WeshbienLogo /><span>weshbien2.</span></Link>
         <div className="desktop-menu-caption">MENU PRINCIPAL</div>
         <nav className="desktop-community-nav" aria-label="Navigation principale">
           {navItems.map(([label,href,icon])=><Link prefetch={false} key={label} href={href} className={router.pathname===href?'active':''}><span aria-hidden="true">{icon}</span><span className="desktop-nav-label">{label}</span>{label==='Messages'&&unreadMessages>0&&<b className="desktop-nav-count">{unreadMessages>99?'99+':unreadMessages}</b>}{label==='Notifications'&&unread>0&&<b className="desktop-nav-count">{unread>99?'99+':unread}</b>}</Link>)}
         </nav>
         <div className="desktop-header-actions">
-          <Link prefetch={false} href={appwriteSignedIn?'/appwrite-community#home':'/profile'} className="desktop-profile-link" aria-label="Mon profil" title="Mon profil">{currentUserId?<MemberAvatar userId={currentUserId} name="Mon profil" avatarUrl={avatarUrl} className="account-avatar-image"/>:<NavIcon name="profile"/>}<span>Mon profil</span></Link>
-          <Link prefetch={false} href={appwriteSignedIn?'/appwrite-community#home':'/settings'} className="desktop-settings-link">⚙️ <span>Paramètres</span></Link>
+          <Link prefetch={false} href={'/profile'} className="desktop-profile-link" aria-label="Mon profil" title="Mon profil">{currentUserId?<MemberAvatar userId={currentUserId} name="Mon profil" avatarUrl={avatarUrl} className="account-avatar-image"/>:<NavIcon name="profile"/>}<span>Mon profil</span></Link>
+          <Link prefetch={false} href={'/settings'} className="desktop-settings-link">⚙️ <span>Paramètres</span></Link>
           <button type="button" onClick={toggleTheme} aria-label="Changer le thème" title="Changer le thème">{theme==='dark'?'☀️':'🌙'} <span>{theme==='dark'?'Mode clair':'Mode sombre'}</span></button>
           {appwriteSignedIn && <button type="button" onClick={async()=>{await fetch('/api/appwrite/session',{method:'DELETE',credentials:'same-origin'});setAppwriteSignedIn(false);await router.replace('/auth')}}>↪ Déconnexion</button>}
         </div>
       </aside>
       <header className="mobile-community-header">
         <button type="button" className="mobile-menu-trigger" onClick={() => setMenuOpen(true)} aria-label="Ouvrir le menu">☰</button>
-        <Link prefetch={false} href={appwriteSignedIn?'/appwrite-community#home':'/feed'} className="mobile-brand"><WeshbienLogo /></Link>{guestName && <span className="guest-name-label">{guestName}</span>}<span className="mobile-header-spacer" />
-<Link prefetch={false} href={appwriteSignedIn?'/appwrite-community#home':'/feed'} className="mobile-home-button" aria-label="Accueil" title="Accueil"><NavIcon name="home"/></Link>
-<Link prefetch={false} href={appwriteSignedIn?'/appwrite-community#home':'/notifications'} className="mobile-notification-button" aria-label="Notifications"><NavIcon name="bell"/>{unread > 0 && <span className="mobile-notification-count">{unread > 99 ? '99+' : unread}</span>}</Link>
-        <Link prefetch={false} href={appwriteSignedIn?'/appwrite-community#messages':'/inbox'} className="mobile-chat-button" aria-label="Messages"><NavIcon name="chat"/>{unreadMessages > 0 && <i aria-hidden="true"/>}</Link>
+        <Link prefetch={false} href={'/feed'} className="mobile-brand"><WeshbienLogo /></Link>{guestName && <span className="guest-name-label">{guestName}</span>}<span className="mobile-header-spacer" />
+<Link prefetch={false} href={'/feed'} className="mobile-home-button" aria-label="Accueil" title="Accueil"><NavIcon name="home"/></Link>
+<Link prefetch={false} href={'/notifications'} className="mobile-notification-button" aria-label="Notifications"><NavIcon name="bell"/>{unread > 0 && <span className="mobile-notification-count">{unread > 99 ? '99+' : unread}</span>}</Link>
+        <Link prefetch={false} href={'/inbox'} className="mobile-chat-button" aria-label="Messages"><NavIcon name="chat"/>{unreadMessages > 0 && <i aria-hidden="true"/>}</Link>
         <div className="account-menu-wrap" style={{position:'relative'}}>
           <button type="button" className="mobile-user-dot" onClick={() => setAccountMenuOpen(value => !value)} aria-label="Ouvrir le menu du compte" aria-expanded={accountMenuOpen} style={{padding:0,overflow:'hidden',borderRadius:'50%',border:'2px solid var(--accent,#7c3aed)',background:'var(--surface,#fff)',width:28,height:28,minWidth:28,minHeight:28,display:'grid',placeItems:'center',cursor:'pointer'}}>
             {currentUserId ? <MemberAvatar userId={currentUserId} name="Mon profil" avatarUrl={avatarUrl} className="account-avatar-image"/> : <NavIcon name="profile" />}
@@ -366,12 +368,12 @@ export default function App({ Component, pageProps }: AppProps) {
         </div>
       </header>
       <nav className="mobile-bottom-nav" aria-label="Navigation mobile">
-        {appwriteSignedIn ? <><Link prefetch={false} className="selected" href="/appwrite-community#home"><span><NavIcon name="home"/></span>Accueil</Link><Link prefetch={false} href="/appwrite-community#friends"><span><NavIcon name="profile"/></span>Amis</Link><Link prefetch={false} href="/appwrite-community#messages"><span><NavIcon name="chat"/></span>Chat</Link></> : <><Link prefetch={false} className={router.pathname === '/feed' ? 'selected' : ''} href="/feed"><span><NavIcon name="home"/></span>Accueil</Link>
+        {<><Link prefetch={false} className={router.pathname === '/feed' ? 'selected' : ''} href="/feed"><span><NavIcon name="home"/></span>Accueil</Link>
         <Link prefetch={false} className={router.pathname === '/explore' ? 'selected' : ''} href="/explore"><span><NavIcon name="explore"/></span>Explorer</Link>
         <Link prefetch={false} className={router.pathname === '/online' ? 'selected' : ''} href="/online"><span><NavIcon name="explore"/></span>En ligne</Link>
         <Link prefetch={false} className={router.pathname === '/individual' ? 'selected' : ''} href="/individual"><span aria-hidden="true">⚠️</span>18+</Link>
         <Link prefetch={false} className={router.pathname === '/inbox' || router.pathname === '/conversation' ? 'selected' : ''} href="/inbox"><span><NavIcon name="chat"/>{unreadMessages > 0 && <i className="chat-unread-dot" aria-label="Messages non lus"/>}</span>Chat</Link>
-        <Link prefetch={false} className={router.pathname === '/profile' ? 'selected' : ''} href="/profile"><span><NavIcon name="profile"/></span>Profil</Link></>}
+        <Link prefetch={false} className={router.pathname === '/profile' ? 'selected' : ''} href="/profile"><span><NavIcon name="profile"/></span>Profil</Link>}
       </nav>
       {menuOpen && <div className="mobile-drawer-backdrop" onClick={() => setMenuOpen(false)}>
         <aside className="mobile-drawer" onClick={event => event.stopPropagation()}>
