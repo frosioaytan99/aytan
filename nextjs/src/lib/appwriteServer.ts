@@ -38,6 +38,10 @@ export function getAppwriteServerConfig(requireApiKey = true): AppwriteServerCon
   return { endpoint, projectId, apiKey }
 }
 
+export function getAppwriteUsernameEmail(username: string): string {
+  return username.trim().replace(/^@+/, '').toLowerCase() + '@accounts.weshbien2.invalid'
+}
+
 export function getAppwriteSessionCookieName(projectId: string): string {
   return `a_session_${projectId}`
 }
@@ -126,13 +130,13 @@ export async function appwriteServerRequest(
   }
 }
 
-export function isValidAppwriteLoginBody(body: unknown): body is { email: string; password: string } {
+export function isValidAppwriteLoginBody(body: unknown): body is { identifier: string; password: string } {
   if (!body || typeof body !== 'object') return false
   const candidate = body as Record<string, unknown>
-  return typeof candidate.email === 'string'
-    && candidate.email.trim().length > 3
-    && candidate.email.trim().length <= 254
-    && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(candidate.email.trim())
+  return typeof candidate.identifier === 'string'
+    && candidate.identifier.trim().length >= 3
+    && candidate.identifier.trim().length <= 254
+    && (/^[a-z0-9_]{3,20}$/i.test(candidate.identifier.trim().replace(/^@+/, '')) || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(candidate.identifier.trim()))
     && typeof candidate.password === 'string'
     && candidate.password.length >= 8
     && candidate.password.length <= 256
