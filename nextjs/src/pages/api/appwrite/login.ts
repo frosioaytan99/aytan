@@ -39,7 +39,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const result = await appwriteServerRequest(config, 'account/sessions/email', {
     method: 'POST',
     body: { email, password: req.body.password },
-    useApiKey: true,
+    // Keep this public Auth endpoint free of an API key so Appwrite's native
+    // per-IP login rate limit remains active. The API key is only used above
+    // for the server-side username-to-account lookup.
   })
   if (!result.ok) {
     // Keep diagnostics server-side and never log credentials, email addresses, or session secrets.
