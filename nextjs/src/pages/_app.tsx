@@ -342,9 +342,10 @@ export default function App({ Component, pageProps }: AppProps) {
           {navItems.map(([label,href,icon])=><Link prefetch={false} key={label} href={href} className={router.pathname===href?'active':''}><span aria-hidden="true">{icon}</span><span className="desktop-nav-label">{label}</span>{label==='Messages'&&unreadMessages>0&&<b className="desktop-nav-count">{unreadMessages>99?'99+':unreadMessages}</b>}{label==='Notifications'&&unread>0&&<b className="desktop-nav-count">{unread>99?'99+':unread}</b>}</Link>)}
         </nav>
         <div className="desktop-header-actions">
-          <Link prefetch={false} href="/profile" className="desktop-profile-link" aria-label="Mon profil" title="Mon profil">{currentUserId?<MemberAvatar userId={currentUserId} name="Mon profil" avatarUrl={avatarUrl} className="account-avatar-image"/>:<NavIcon name="profile"/>}<span>Mon profil</span></Link>
-          <Link prefetch={false} href="/settings" className="desktop-settings-link">⚙️ <span>Paramètres</span></Link>
+          <Link prefetch={false} href={appwriteSignedIn?'/appwrite-community#home':'/profile'} className="desktop-profile-link" aria-label="Mon profil" title="Mon profil">{currentUserId?<MemberAvatar userId={currentUserId} name="Mon profil" avatarUrl={avatarUrl} className="account-avatar-image"/>:<NavIcon name="profile"/>}<span>Mon profil</span></Link>
+          <Link prefetch={false} href={appwriteSignedIn?'/appwrite-community#home':'/settings'} className="desktop-settings-link">⚙️ <span>Paramètres</span></Link>
           <button type="button" onClick={toggleTheme} aria-label="Changer le thème" title="Changer le thème">{theme==='dark'?'☀️':'🌙'} <span>{theme==='dark'?'Mode clair':'Mode sombre'}</span></button>
+          {appwriteSignedIn && <button type="button" onClick={async()=>{await fetch('/api/appwrite/session',{method:'DELETE',credentials:'same-origin'});setAppwriteSignedIn(false);await router.replace('/auth')}}>↪ Déconnexion</button>}
         </div>
       </aside>
       <header className="mobile-community-header">
