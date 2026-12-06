@@ -173,9 +173,15 @@ export default function AuthPage() {
             } else {
               const upstreamStatus = Number(fallback?.upstreamStatus || 0)
               const upstreamType = typeof fallback?.upstreamType === 'string' ? fallback.upstreamType : ''
-              setMessage(upstreamStatus
-                ? `Le serveur Appwrite refuse la connexion (HTTP ${upstreamStatus}${upstreamType ? ` · ${upstreamType}` : ''}).`
-                : "La connexion de secours ne répond pas pour le moment. Réessaie dans quelques instants.")
+              const upstreamMessage = typeof fallback?.upstreamMessage === 'string' ? fallback.upstreamMessage : ''
+              const networkCode = typeof fallback?.networkCode === 'string' ? fallback.networkCode : ''
+              if (upstreamStatus) {
+                setMessage(`Appwrite répond HTTP ${upstreamStatus}${upstreamType ? ` · ${upstreamType}` : ''}${upstreamMessage ? ` : ${upstreamMessage}`}`)
+              } else if (networkCode || upstreamMessage) {
+                setMessage(`Échec de connexion à Appwrite${networkCode ? ` (${networkCode})` : ''}${upstreamMessage ? ` : ${upstreamMessage}`}`)
+              } else {
+                setMessage("La connexion de secours ne répond pas pour le moment. Réessaie dans quelques instants.")
+              }
             }
           } catch {
             setMessage("La connexion de secours ne répond pas pour le moment. Réessaie dans quelques instants.")
