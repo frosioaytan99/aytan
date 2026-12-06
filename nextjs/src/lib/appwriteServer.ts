@@ -130,13 +130,14 @@ export async function appwriteServerRequest(
   }
 }
 
-export function isValidAppwriteLoginBody(body: unknown): body is { identifier: string; password: string } {
+export function isValidAppwriteLoginBody(body: unknown): body is { identifier?: string; email?: string; password: string } {
   if (!body || typeof body !== 'object') return false
   const candidate = body as Record<string, unknown>
-  return typeof candidate.identifier === 'string'
-    && candidate.identifier.trim().length >= 3
-    && candidate.identifier.trim().length <= 254
-    && (/^[a-z0-9_]{3,20}$/i.test(candidate.identifier.trim().replace(/^@+/, '')) || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(candidate.identifier.trim()))
+  const identifier = typeof candidate.identifier === 'string' ? candidate.identifier : candidate.email
+  return typeof identifier === 'string'
+    && identifier.trim().length >= 3
+    && identifier.trim().length <= 254
+    && (/^[a-z0-9_]{3,20}$/i.test(identifier.trim().replace(/^@+/, '')) || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier.trim()))
     && typeof candidate.password === 'string'
     && candidate.password.length >= 8
     && candidate.password.length <= 256
