@@ -11,7 +11,7 @@ export default async function handler(req:NextApiRequest,res:NextApiResponse){
  const c=getAppwriteServerConfig(),db=getAppwriteDatabaseId();if(!c||!db)return res.status(503).json({error:'appwrite_not_configured'})
  const secret=cookie(req,getAppwriteSessionCookieName(c.projectId));if(!secret)return res.status(401).json({error:'unauthenticated'})
  const account=await appwriteServerRequest(c,'account',{sessionSecret:secret}),uid=typeof account.data?.$id==='string'?account.data.$id:''
- if(!account.ok||!uid||account.data?.emailVerification!==true)return res.status(401).json({error:'unauthenticated'})
+ if(!account.ok||!uid)return res.status(401).json({error:'unauthenticated'})
  try{
   if(req.method==='GET'){
    const rows=await list(c,db,'notifications',[q('equal','user_id',[uid]),q('orderDesc','created_at')],100)
