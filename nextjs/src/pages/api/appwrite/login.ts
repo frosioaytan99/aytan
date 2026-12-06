@@ -12,7 +12,7 @@ import {
 function readAppwriteSessionSecret(setCookies: string[], cookieName: string): string {
   // Node's getSetCookie() returns separate headers. The fallback handles runtimes
   // that expose the combined Set-Cookie header, including the comma in Expires dates.
-  const escapedName = cookieName.replace(/[.*+?^${}()|[\]\\]/g, '\\export default async function handler(req: NextApiRequest, res: NextApiResponse) {')
+  const escapedName = cookieName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   const pattern = new RegExp(`(?:^|,\\s*)${escapedName}=([^;]+)`)
   for (const header of setCookies) {
     const match = header.match(pattern)
