@@ -1,11 +1,11 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { auth0 } from './lib/auth0'
 
-export function middleware(request: NextRequest) {
-  const response = NextResponse.next()
-  const hostname = request.headers.get('host')?.split(':')[0]?.toLowerCase()
+export async function proxy(request: Request) {
+  const response = await auth0.middleware(request)
+  const hostname = new URL(request.url).hostname.toLowerCase()
 
   // Keep every Vercel deployment accessible, but let Google index Railway only.
-  if (hostname?.endsWith('.vercel.app')) {
+  if (hostname.endsWith('.vercel.app')) {
     response.headers.set('X-Robots-Tag', 'noindex, follow')
   }
 
