@@ -9,7 +9,7 @@ import {
   getAppwriteUsernameEmail,
 } from '../../../lib/appwriteServer'
 
-function validBody(body: unknown): body is { password: string; username: string; age: number } {
+function validBody(body: unknown): body is { email?: string; password: string; username: string; age: number } {
   if (!body || typeof body !== 'object') return false
   const value = body as Record<string, unknown>
   return typeof value.password === 'string'
@@ -38,7 +38,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (!config || !databaseId) return res.status(503).json({ error: 'appwrite_registration_not_configured' })
 
   const username = req.body.username.trim().replace(/^@+/, '').toLowerCase()
-  const email = getAppwriteUsernameEmail(username)
+  const suppliedEmail = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : ''
+  const email = suppliedEmail || getAppwriteUsernameEmail(username)
   const age = req.body.age
 
   const usernameQuery = `equal("username", [${JSON.stringify(username)}])`
