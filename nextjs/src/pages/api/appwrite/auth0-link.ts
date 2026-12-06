@@ -53,18 +53,24 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (!state) return redirectError(res, 'link_expired')
 
   const session = await auth0.getSession(req)
-  const identity = session?.user as ({ sub?: string; email?: string; email_verified?: boolean } | undefined)
-  if (!identity?.sub || !identity.email || identity.email_verified !== true) return redirectError(res, 'verified_auth0_email_required')
+  const identity = session?.user as ({ sub?: string } | undefined)
+  if (!identity?.sub) return redirectError(res, 'auth0_authentication_required')
 
   const config = getAppwriteServerConfig()
   if (!config) return redirectError(res, 'appwrite_unavailable')
 
   const account = await appwriteServerRequest(config, 'users/' + encodeURIComponent(state.userId), { useApiKey: true })
-  if (!account.ok || account.data?.emailVerification !== true || typeof account.data?.email !== 'string') {
+  if (!account.ok || typeof account.data?.$id !== 'string') {
     return redirectError(res, 'appwrite_account_unavailable')
   }
-  if (account.data.email.trim().toLowerCase() !== identity.email.trim().toLowerCase()) {
-    return redirectError(res, 'email_mismatch')
+  const linkedUsers = await appwriteServerRequest(config,
+    'users?queries[]=' + encodeURIComponent('equal("prefs.weshbien2_auth0_sub", [' + JSON.stringify(identity.sub) + '])') + '&total=false',
+    { useApiKey: true },
+  )
+  if (!linkedUsers.ok) return redirectError(res, 'link_check_failed')
+  const existingLinks = Array.isArray(linkedUsers.data?.users) ? linkedUsers.data.users : []
+  if (existingLinks.some((user: any) => user.$id !== state.userId && user.prefs?.weshbien2_auth0_sub === identity.sub)) {
+    return redirectError(res, 'already_linked')
   }
 
   const prefs = account.data.prefs && typeof account.data.prefs === 'object' ? account.data.prefs : {}
