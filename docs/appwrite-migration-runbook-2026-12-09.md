@@ -70,6 +70,26 @@ Le transfert des fichiers doit préserver le chemin logique, le type MIME, la ta
 6. **Sécurité** : vérifier les permissions TablesDB et Storage par rôle/propriétaire ; aucun secret Appwrite API ne doit être exposé au navigateur ; aucune autorisation ne doit reposer sur des métadonnées modifiables par l'utilisateur.
 7. **Retour arrière** : conserver Supabase et ses données intacts jusqu'à validation fonctionnelle, contrôle des écarts et décision explicite de bascule.
 
+## Commande de prévol ajoutée au dépôt
+
+Depuis le dossier `nextjs/`, lancer :
+
+```bash
+npm run migration:preflight
+```
+
+Cette commande est strictement en lecture seule. Elle compare les comptes de lignes des tables publiques Supabase avec les tables Appwrite portant le même identifiant, ainsi que les nombres de fichiers dans les buckets de même nom. Elle produit un rapport JSON sans données personnelles et s'arrête avec un code non nul si des écarts ou accès manquants sont détectés. Elle ne migre aucune donnée et ne constitue pas un feu vert de bascule.
+
+Variables nécessaires au lancement manuel (uniquement dans l'environnement sécurisé, jamais dans Git) :
+- `NEXT_PUBLIC_SUPABASE_URL` (ou `SUPABASE_URL`)
+- `SUPABASE_SERVICE_ROLE_KEY`
+- `APPWRITE_ENDPOINT` (facultatif, valeur par défaut région Frankfurt)
+- `APPWRITE_PROJECT_ID`
+- `APPWRITE_API_KEY`
+- `APPWRITE_DATABASE_ID` (facultatif, valeur par défaut `weshbien2_main`)
+
+La clé Supabase doit permettre de lire toutes les tables et Storage ; la clé Appwrite doit être limitée aux permissions de lecture requises. Ne pas ajouter de clé service-role ou Appwrite API dans les variables publiques `NEXT_PUBLIC_*`.
+
 ## Séquence prévue à partir du 9 décembre
 
 ### A. Prévol (lecture seule)
