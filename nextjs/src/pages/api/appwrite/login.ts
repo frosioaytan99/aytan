@@ -9,6 +9,18 @@ import {
   serializeAppwriteSessionCookie,
 } from '../../../lib/appwriteServer'
 
+function readAppwriteSessionSecret(setCookies: string[], cookieName: string): string {
+  // Node's getSetCookie() returns separate headers. The fallback handles runtimes
+  // that expose the combined Set-Cookie header, including the comma in Expires dates.
+  const escapedName = cookieName.replace(/[.*+?^${}()|[\]\\]/g, '\\export default async function handler(req: NextApiRequest, res: NextApiResponse) {')
+  const pattern = new RegExp(`(?:^|,\\s*)${escapedName}=([^;]+)`)
+  for (const header of setCookies) {
+    const match = header.match(pattern)
+    if (match?.[1]) return match[1].trim()
+  }
+  return ''
+}
+
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   res.setHeader('Cache-Control', 'no-store, private')
   res.setHeader('X-Content-Type-Options', 'nosniff')
@@ -78,10 +90,17 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       networkCode,
     })
   }
-  const hasSecret = typeof result.data?.secret === 'string'
   const hasExpire = typeof result.data?.expire === 'string'
-  const secret = hasSecret ? result.data.secret as string : ''
   const expire = hasExpire ? result.data.expire as string : ''
+  // Appwrite may return an empty JSON `secret` for a public email/password
+  // session while sending the real session value in its Set-Cookie header.
+  // Reuse that cookie value so we can issue a host-only Weshbien2 session cookie.
+  const jsonSecret = typeof result.data?.secret === 'string' ? result.data.secret : ''
+  const secret = jsonSecret || readAppwriteSessionSecret(
+    result.setCookies,
+    getAppwriteSessionCookieName(config.projectId),
+  )
+  const hasSecret = secret.length > 0
   const secretFormatValid = /^[A-Za-z0-9._~+\/=\-]{16,512}$/.test(secret)
   const expiryTime = new Date(expire).getTime()
   const expiryValid = Number.isFinite(expiryTime) && expiryTime > Date.now()
