@@ -52,7 +52,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const state = verifyState(readCookie(req, LINK_COOKIE))
   if (!state) return redirectError(res, 'link_expired')
 
-  const session = await auth0.getSession(req, res)
+  const session = await auth0.getSession(req)
   const identity = session?.user as ({ sub?: string; email?: string; email_verified?: boolean } | undefined)
   if (!identity?.sub || !identity.email || identity.email_verified !== true) return redirectError(res, 'verified_auth0_email_required')
 

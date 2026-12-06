@@ -25,7 +25,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(405).end()
   }
 
-  const session = await auth0.getSession(req, res)
+  const session = await auth0.getSession(req)
   const identity = session?.user as ({ sub?: string; email?: string; email_verified?: boolean } | undefined)
   if (!identity?.sub || !identity.email || identity.email_verified !== true) return fail(res, 'verified_email_required')
 
