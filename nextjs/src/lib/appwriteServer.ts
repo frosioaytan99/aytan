@@ -60,7 +60,7 @@ export function serializeAppwriteSessionCookie(
   secure: boolean,
 ): string {
   const expiry = new Date(expire)
-  if (!/^[A-Za-z0-9._~+\/= -]{16,512}$/.test(secret) || Number.isNaN(expiry.getTime()) || expiry.getTime() <= Date.now()) {
+  if (!/^[A-Za-z0-9._~+\/-=]{16,512}$/.test(secret) || Number.isNaN(expiry.getTime()) || expiry.getTime() <= Date.now()) {
     throw new TypeError('Invalid Appwrite session')
   }
   const maxAge = Math.max(0, Math.floor((expiry.getTime() - Date.now()) / 1000))
