@@ -1,11 +1,11 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
-import { auth0 } from '../../../../lib/auth0'
+import { auth0 } from '../../../lib/auth0'
 import {
   appwriteServerRequest,
   getAppwriteServerConfig,
   getAppwriteSessionCookieName,
   serializeAppwriteSessionCookie,
-} from '../../../../lib/appwriteServer'
+} from '../../../lib/appwriteServer'
 
 function fail(res: NextApiResponse, code: string) {
   return res.redirect(303, '/auth?auth0=' + encodeURIComponent(code))
