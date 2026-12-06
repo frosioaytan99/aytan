@@ -3,6 +3,7 @@ import Link from 'next/link'
 import Head from 'next/head'
 import { useRouter } from 'next/router'
 import { supabase } from '../lib/supabaseClient'
+import { trackAppwriteEvent } from '../lib/appwriteAnalytics'
 
 type Mode = 'login' | 'signup' | 'forgot'
 
@@ -57,6 +58,7 @@ export default function AuthPage() {
       return
     }
     await supabase.auth.refreshSession()
+    trackAppwriteEvent('guest_session_started')
     await router.push('/feed')
     setGuestLoading(false)
   }
@@ -75,12 +77,12 @@ export default function AuthPage() {
         if (!Number.isInteger(parsedAge) || parsedAge < 13 || parsedAge > 26) { setMessage('Indique ton âge (de 13 à 26 ans).'); setLoading(false); return }
         const response = await fetch('/api/appwrite/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: cleanUsername, password, age: parsedAge }) })
         const result = await response.json().catch(() => null)
-        if (response.ok && result?.authenticated) { await router.replace('/appwrite-community'); setLoading(false); return }
+        if (response.ok && result?.authenticated) { trackAppwriteEvent('signup_completed', { method: 'appwrite_username' }); await router.replace('/appwrite-community'); setLoading(false); return }
         setMessage(response.status === 409 ? 'Ce pseudo est déjà utilisé. Choisis-en un autre.' : 'Impossible de créer le compte sans e-mail. Réessaie dans quelques instants.')
       } else {
         const response = await fetch('/api/appwrite/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ identifier: cleanUsername, password }) })
         const result = await response.json().catch(() => null)
-        if (response.ok && result?.authenticated) { await router.replace('/appwrite-community'); setLoading(false); return }
+        if (response.ok && result?.authenticated) { trackAppwriteEvent('login_completed', { method: 'appwrite_username' }); await router.replace('/appwrite-community'); setLoading(false); return }
         setMessage(response.status === 401 ? 'Pseudo ou mot de passe incorrect.' : 'La connexion sans e-mail est momentanément indisponible.')
       }
       setLoading(false)
@@ -132,6 +134,7 @@ export default function AuthPage() {
             })
             const fallback = await fallbackResponse.json().catch(() => null)
             if (fallbackResponse.ok && fallback?.accountCreated && fallback?.authenticated) {
+              trackAppwriteEvent('signup_completed', { method: 'appwrite_email_fallback' })
               await router.replace('/appwrite-community')
               setLoading(false)
               return
@@ -157,6 +160,7 @@ export default function AuthPage() {
           await supabase.auth.signOut()
           setMessage(profileError.code === '23505' ? "Cet identifiant est déjà pris. Choisis-en un autre." : "Impossible d'enregistrer ton identifiant : " + profileError.message)
         } else {
+          trackAppwriteEvent('signup_completed', { method: 'supabase_email' })
           await router.push('/feed')
         }
       } else {
@@ -241,6 +245,7 @@ export default function AuthPage() {
             return
           }
         }
+        trackAppwriteEvent('login_completed', { method: 'supabase_email' })
         await router.push('/feed')
       }
     }

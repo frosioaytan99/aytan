@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/router'
 import { supabase } from '../lib/supabaseClient'
+import { trackAppwriteEvent } from '../lib/appwriteAnalytics'
 import { uploadModeratedCommunityImage } from '../lib/uploadModeratedCommunityImage'
 import MemberAvatar from '../components/MemberAvatar'
 
@@ -351,7 +352,7 @@ export default function ConversationPage(){
   setBusy(true);const quoted=replyTo?'↪ Réponse à '+(replyTo.sender===uid?'ton message':'son message')+' : « '+(replyTo.body||replyTo.subject||'').replace(/\s+/g,' ').slice(0,240)+' »\n\n':'';const {data,error}=await supabase.from('messages').insert({sender:uid,recipient:other,subject:'Message',body:quoted+body.trim(),reply_to_id:replyTo?.id||null}).select('id,sender,recipient,subject,body,created_at,is_read,reply_to_id,attachment_path,attachment_type').single()
   setBusy(false)
   if(error){setStatus(error.code==='42501'?'Vous devez être amis pour envoyer un message.':'Envoi impossible : '+error.message);return}
-  if(data)setMessages(current=>current.some(item=>item.id===data.id)?current:[...current,data as Msg].sort((a,b)=>new Date(a.created_at).getTime()-new Date(b.created_at).getTime()))
+  if(data){trackAppwriteEvent('message_sent');setMessages(current=>current.some(item=>item.id===data.id)?current:[...current,data as Msg].sort((a,b)=>new Date(a.created_at).getTime()-new Date(b.created_at).getTime()))}
   setBody('');setReplyTo(null);setStatus('');void load(uid,other);requestAnimationFrame(()=>messageInputRef.current?.focus())
  }
  return <main className="messenger-shell">

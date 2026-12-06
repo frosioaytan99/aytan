@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { supabase } from '../lib/supabaseClient'
+import { trackAppwriteEvent } from '../lib/appwriteAnalytics'
 import MemberAvatar from '../components/MemberAvatar'
 import CommunityImage from '../components/CommunityImage'
 import { isAllowedCommunityImage } from '../lib/communityMedia'
@@ -78,6 +79,7 @@ export default function FeedPage(){
   const {data:createdPost,error}=await supabase.from('posts').insert({author_id:userId,body:body.trim(),image_url:image_urls[0]||null,image_urls}).select('id').single()
   setBusy(false)
   if(error||!createdPost){setStatus(error?.code==='PGRST116'?'La protection anti-spam a bloqué cette publication. Modifie ton texte ou attends avant de réessayer.':'Publication impossible : '+(error?.message||'réessaie plus tard'));return}
+  trackAppwriteEvent('post_published', { has_media: image_urls.length > 0 })
   setBody('');setPhotoFiles([]);setPhotoPreviews([]);setStatus('Publication ajoutée !');load()
  }
  async function like(p:Post){const q=p.liked?supabase.from('post_likes').delete().eq('post_id',p.id).eq('user_id',userId):supabase.from('post_likes').insert({post_id:p.id,user_id:userId});const {error}=await q;if(error){setStatus('Action impossible : '+error.message);return}load()}

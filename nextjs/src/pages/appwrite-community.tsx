@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useRouter } from 'next/router'
 import Link from 'next/link'
+import { trackAppwriteEvent } from '../lib/appwriteAnalytics'
 
 type Profile = { id:string; username:string; display_name:string; avatar_url:string|null; bio:string; age:number|null }
 type Friend = { id:string; sender_id:string; recipient_id:string; status:string; created_at:string; person:Profile|null }
@@ -61,7 +62,7 @@ export default function AppwriteCommunityPage() {
   async function send(e:FormEvent) {
     e.preventDefault()
     if (!target || !draft.trim()) return
-    await act('send',async()=>{ await communityAction({action:'send_message',target_id:target,message:draft.trim()}); setDraft('') })
+    await act('send',async()=>{ await communityAction({action:'send_message',target_id:target,message:draft.trim()}); trackAppwriteEvent('message_sent'); setDraft('') })
   }
   async function logout() {
     setBusy('logout')
@@ -123,7 +124,7 @@ export default function AppwriteCommunityPage() {
 
           <section className="card appwrite-panel" id="friends">
             <div className="appwrite-panel-heading"><div><span className="appwrite-kicker">TON CERCLE</span><h2>Mes amis</h2></div><span className="appwrite-count">{friends.length}</span></div>
-            <form className="appwrite-add-friend" onSubmit={e=>{e.preventDefault();if(!friendUsername.trim())return;void act('friend',async()=>{await communityAction({action:'request_friend',target_username:friendUsername.trim()});setFriendUsername('')})}}>
+            <form className="appwrite-add-friend" onSubmit={e=>{e.preventDefault();if(!friendUsername.trim())return;void act('friend',async()=>{await communityAction({action:'request_friend',target_username:friendUsername.trim()});trackAppwriteEvent('friend_request_sent');setFriendUsername('')})}}>
               <label htmlFor="appwrite-friend-username">Ajouter quelqu’un par son pseudo</label>
               <div><input id="appwrite-friend-username" value={friendUsername} onChange={e=>setFriendUsername(e.target.value)} maxLength={20} placeholder="Ex. alex_23"/><button className="appwrite-action" type="submit" disabled={!!busy||!friendUsername.trim()}>{busy==='friend'?'Envoi…':'Ajouter'}</button></div>
             </form>
