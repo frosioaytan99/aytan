@@ -93,7 +93,7 @@ async function main() {
     try { report.source.tables[table] = await supabaseCount(supabaseUrl, supabaseKey, table); }
     catch (error) { report.source.tables[table] = { error: error.message }; report.differences.push({ kind: "source_table_unavailable", table }); }
   }
-  const targetTables = await appwriteList(appwriteEndpoint, appwriteProject, appwriteKey, "tablesdb/" + encodeURIComponent(database) + "/tables");
+  const targetTables = await appwriteList(appwriteEndpoint, appwriteProject, appwriteKey, "tablesdb/" + encodeURIComponent(database) + "/tables?queries[]=" + encodeURIComponent(JSON.stringify({ method: "limit", values: [100] })));
   const targetNames = new Set((targetTables.tables || []).map((item) => item.$id));
   for (const table of SOURCE_TABLES) {
     if (!targetNames.has(table)) {
