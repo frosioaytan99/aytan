@@ -1,7 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { createHmac, timingSafeEqual } from 'crypto'
-import { auth0 } from '../../../../lib/auth0'
-import { appwriteServerRequest, getAppwriteServerConfig } from '../../../../lib/appwriteServer'
+import { auth0 } from '../../../lib/auth0'
+import { appwriteServerRequest, getAppwriteServerConfig } from '../../../lib/appwriteServer'
 
 const LINK_COOKIE = 'weshbien2_auth0_link'
 
