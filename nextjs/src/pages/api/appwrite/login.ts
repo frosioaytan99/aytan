@@ -22,7 +22,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const config = getAppwriteServerConfig(true)
   if (!config) return res.status(503).json({ error: 'appwrite_auth_not_configured' })
 
-  const identifier = req.body.identifier.trim()
+  const identifier = String(req.body.identifier || req.body.email || '').trim()
   let email = identifier.toLowerCase()
   if (!identifier.includes('@')) {
     const username = identifier.replace(/^@+/, '').toLowerCase()
