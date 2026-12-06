@@ -6,14 +6,13 @@ import {
   getAppwriteSessionCookieName,
   isSameOriginRequest,
   serializeAppwriteSessionCookie,
+  getAppwriteUsernameEmail,
 } from '../../../lib/appwriteServer'
 
-function validBody(body: unknown): body is { email: string; password: string; username: string; age: number } {
+function validBody(body: unknown): body is { email?: string; password: string; username: string; age: number } {
   if (!body || typeof body !== 'object') return false
   const value = body as Record<string, unknown>
-  return typeof value.email === 'string'
-    && value.email.trim().length <= 254
-    && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.email.trim())
+  return (value.email === undefined || (typeof value.email === 'string' && value.email.trim().length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.email.trim())))
     && typeof value.password === 'string'
     && value.password.length >= 8
     && value.password.length <= 256
@@ -39,8 +38,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const databaseId = getAppwriteDatabaseId()
   if (!config || !databaseId) return res.status(503).json({ error: 'appwrite_registration_not_configured' })
 
-  const email = req.body.email.trim().toLowerCase()
   const username = req.body.username.trim().replace(/^@+/, '').toLowerCase()
+  const email = (typeof req.body.email === 'string' && req.body.email.trim()) ? req.body.email.trim().toLowerCase() : getAppwriteUsernameEmail(username)
   const age = req.body.age
 
   const usernameQuery = `equal("username", [${JSON.stringify(username)}])`
@@ -60,7 +59,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     body: { userId, email, password: req.body.password, name: username },
   })
   if (!created.ok) {
-    if (created.status === 409) return res.status(409).json({ error: 'email_or_account_already_exists' })
+    if (created.status === 409) return res.status(409).json({ error: 'username_unavailable' })
     if (created.status === 400) return res.status(400).json({ error: 'registration_rejected' })
     return res.status(503).json({ error: 'appwrite_account_creation_unavailable' })
   }
