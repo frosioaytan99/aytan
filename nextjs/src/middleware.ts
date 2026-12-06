@@ -1,7 +1,8 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextRequest } from 'next/server'
+import { auth0 } from './lib/auth0'
 
-export function middleware(request: NextRequest) {
-  const response = NextResponse.next()
+export async function middleware(request: NextRequest) {
+  const response = await auth0.middleware(request)
   const hostname = request.headers.get('host')?.split(':')[0]?.toLowerCase()
 
   // Keep every Vercel deployment accessible, but let Google index Railway only.
