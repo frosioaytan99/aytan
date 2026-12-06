@@ -132,6 +132,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if(action==='comment'){
       const postId=typeof body.post_id==='string'?body.post_id:'',text=typeof body.body==='string'?body.body.trim():''
       if(!postId||!text||text.length>500)return res.status(400).json({error:'invalid_comment'})
+      if(!verifyAppwriteModerationToken(config.apiKey,body.moderation_token,uid,text))return res.status(403).json({error:'moderation_required'})
       const created=await create(config,db,'post_comments',{id:randomUUID(),post_id:postId,author_id:uid,body:text,created_at:now})
       return created.ok?res.status(201).json({ok:true}):res.status(503).json({error:'comment_create_failed'})
     }
@@ -146,6 +147,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if(action==='photo_comment'){
       const photoUrl=typeof body.photo_url==='string'?body.photo_url:'',ownerId=typeof body.owner_id==='string'?body.owner_id:'',text=typeof body.body==='string'?body.body.trim():''
       if(!photoUrl||!ownerId||!text||text.length>500)return res.status(400).json({error:'invalid_comment'})
+      if(!verifyAppwriteModerationToken(config.apiKey,body.moderation_token,uid,text))return res.status(403).json({error:'moderation_required'})
       const created=await create(config,db,'photo_comments',{id:randomUUID(),photo_url:photoUrl,owner_id:ownerId,author_id:uid,body:text,created_at:now})
       return created.ok?res.status(201).json({ok:true}):res.status(503).json({error:'comment_create_failed'})
     }
