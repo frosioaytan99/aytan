@@ -60,18 +60,39 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       networkCode,
     })
   }
-  if (typeof result.data?.secret !== 'string' || typeof result.data?.expire !== 'string') {
+  const hasSecret = typeof result.data?.secret === 'string'
+  const hasExpire = typeof result.data?.expire === 'string'
+  const secret = hasSecret ? result.data.secret as string : ''
+  const expire = hasExpire ? result.data.expire as string : ''
+  const secretFormatValid = /^[A-Za-z0-9._~-]{16,512}$/.test(secret)
+  const expiryTime = new Date(expire).getTime()
+  const expiryValid = Number.isFinite(expiryTime) && expiryTime > Date.now()
+
+  if (!hasSecret || !hasExpire || !secretFormatValid || !expiryValid) {
+    // Log only metadata about the response, never the secret or its value.
+    console.error('[Appwrite login] invalid session response', {
+      hasSecret,
+      secretLength: secret.length,
+      secretFormatValid,
+      hasExpire,
+      expiryValid,
+    })
     return res.status(503).json({ error: 'invalid_session_response' })
   }
 
   try {
     res.setHeader('Set-Cookie', serializeAppwriteSessionCookie(
       getAppwriteSessionCookieName(config.projectId),
-      result.data.secret,
-      result.data.expire,
+      secret,
+      expire,
       process.env.NODE_ENV === 'production',
     ))
   } catch {
+    console.error('[Appwrite login] session cookie serialization failed', {
+      secretLength: secret.length,
+      secretFormatValid,
+      expiryValid,
+    })
     return res.status(503).json({ error: 'invalid_session_response' })
   }
 
