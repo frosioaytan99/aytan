@@ -80,7 +80,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (!secret) return res.status(401).json({ error: 'unauthenticated' })
   const account = await appwriteServerRequest(config, 'account', { sessionSecret: secret })
   const uid = typeof account.data?.$id === 'string' ? account.data.$id : ''
-  if (!account.ok || !uid || account.data?.emailVerification !== true) return res.status(401).json({ error: 'unauthenticated_or_unverified' })
+  if (!account.ok || !uid) return res.status(401).json({ error: 'unauthenticated' })
 
   try {
     if (req.method === 'GET') {
