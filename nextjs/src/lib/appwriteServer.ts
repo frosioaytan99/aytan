@@ -88,7 +88,7 @@ export async function appwriteServerRequest(
     sessionSecret?: string
     useApiKey?: boolean
   } = {},
-): Promise<{ ok: boolean; status: number; data: any }> {
+): Promise<{ ok: boolean; status: number; data: any; setCookies: string[] }> {
   const headers: Record<string, string> = {
     'X-Appwrite-Project': config.projectId,
     Accept: 'application/json',
@@ -106,7 +106,15 @@ export async function appwriteServerRequest(
       signal: AbortSignal.timeout(8000),
     })
     const data = await response.json().catch(() => null)
-    return { ok: response.ok, status: response.status, data }
+    // Appwrite returns the session secret in Set-Cookie for public client-auth
+    // requests, while the JSON model may intentionally contain an empty secret.
+    // Preserve response cookies for the login route without logging or exposing them.
+    const headersWithGetSetCookie = response.headers as Headers & { getSetCookie?: () => string[] }
+    const combinedSetCookie = response.headers.get('set-cookie')
+    const setCookies = typeof headersWithGetSetCookie.getSetCookie === 'function'
+      ? headersWithGetSetCookie.getSetCookie()
+      : combinedSetCookie ? [combinedSetCookie] : []
+    return { ok: response.ok, status: response.status, data, setCookies }
   } catch (error: unknown) {
     // Preserve only a safe network classification; never return request headers,
     // credentials, URLs, or the original exception text to the browser.
@@ -126,6 +134,7 @@ export async function appwriteServerRequest(
       ok: false,
       status: 0,
       data: { type: 'network_error', code: 0, message: 'fetch_failed', networkCode },
+      setCookies: [],
     }
   }
 }
