@@ -66,8 +66,8 @@ function pairMatches(row: Row, a: string, b: string) {
 function safeProfile(row: Row) {
   return { id: row.id, username: row.username || '', display_name: row.display_name || '', avatar_url: row.avatar_url || null, bio: row.bio || '', age: Number.isInteger(row.age) ? row.age : null }
 }
-function safeMessage(row: Row) {
-  return { id: row.$id || row.id, sender: row.sender, recipient: row.recipient, subject: row.subject || null, body: row.body || null, created_at: row.created_at, is_read: row.is_read === true, attachment_type: null }
+function safeMessage(row: Row, person?: Row) {
+  return { id: row.$id || row.id, sender: row.sender, recipient: row.recipient, subject: row.subject || null, body: row.body || null, created_at: row.created_at, is_read: row.is_read === true, attachment_type: null, person: person || null }
 }
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
@@ -107,7 +107,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const profiles = Object.fromEntries(people.filter(p => p.id === uid || p.is_private !== true || acceptedIds.has(p.id)).map(p => [p.id, safeProfile(p)]))
       const visibleFriends = friendRows.filter(r => !blocked.has(r.sender_id === uid ? r.recipient_id : r.sender_id))
         .map(r => ({ id: r.$id || r.id, sender_id: r.sender_id, recipient_id: r.recipient_id, status: r.status, created_at: r.created_at, person: profiles[r.sender_id === uid ? r.recipient_id : r.sender_id] || null }))
-      const visibleMessages = messages.filter(m => { const other = m.sender === uid ? m.recipient : m.sender; return !blocked.has(other) && acceptedIds.has(other) }).map(safeMessage)
+      const visibleMessages = messages.filter(m => { const other = m.sender === uid ? m.recipient : m.sender; return !blocked.has(other) && acceptedIds.has(other) }).map(m => safeMessage(m, profiles[m.sender === uid ? m.recipient : m.sender]))
       return res.status(200).json({ user: { id: uid, email: account.data.email || '' }, profile: safeProfile(own.data), friends: visibleFriends, messages: visibleMessages, limitedMode: true })
     }
 
