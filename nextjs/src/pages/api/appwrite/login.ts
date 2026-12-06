@@ -5,6 +5,7 @@ import {
   getAppwriteSessionCookieName,
   isSameOriginRequest,
   isValidAppwriteLoginBody,
+  getAppwriteDatabaseId,
   serializeAppwriteSessionCookie,
 } from '../../../lib/appwriteServer'
 
@@ -21,9 +22,23 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const config = getAppwriteServerConfig(true)
   if (!config) return res.status(503).json({ error: 'appwrite_auth_not_configured' })
 
+  const identifier = String(req.body.identifier || req.body.email || '').trim()
+  let email = identifier.toLowerCase()
+  if (!identifier.includes('@')) {
+    const username = identifier.replace(/^@+/, '').toLowerCase()
+    const databaseId = getAppwriteDatabaseId()
+    const query = 'equal("username", [' + JSON.stringify(username) + '])'
+    const profile = await appwriteServerRequest(config, 'tablesdb/' + encodeURIComponent(databaseId) + '/tables/profiles/rows?queries[]=' + encodeURIComponent(query), { useApiKey: true })
+    const rows = Array.isArray(profile.data?.rows) ? profile.data.rows : []
+    const userId = typeof rows[0]?.$id === 'string' ? rows[0].$id : typeof rows[0]?.id === 'string' ? rows[0].id : ''
+    if (!profile.ok || !userId) return res.status(401).json({ error: 'invalid_credentials' })
+    const user = await appwriteServerRequest(config, 'users/' + encodeURIComponent(userId), { useApiKey: true })
+    if (!user.ok || typeof user.data?.email !== 'string') return res.status(401).json({ error: 'invalid_credentials' })
+    email = user.data.email
+  }
   const result = await appwriteServerRequest(config, 'account/sessions/email', {
     method: 'POST',
-    body: { email: req.body.email.trim().toLowerCase(), password: req.body.password },
+    body: { email, password: req.body.password },
     useApiKey: true,
   })
   if (!result.ok) {
