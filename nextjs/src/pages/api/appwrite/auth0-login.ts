@@ -26,19 +26,19 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   const session = await auth0.getSession(req)
-  const identity = session?.user as ({ sub?: string; email?: string; email_verified?: boolean } | undefined)
-  if (!identity?.sub || !identity.email || identity.email_verified !== true) return fail(res, 'verified_email_required')
+  const identity = session?.user as ({ sub?: string } | undefined)
+  if (!identity?.sub) return fail(res, 'auth0_authentication_required')
 
   const config = getAppwriteServerConfig()
   if (!config) return fail(res, 'appwrite_unavailable')
 
-  const lookup = await appwriteServerRequest(config, 'users?search=' + encodeURIComponent(identity.email) + '&total=false', { useApiKey: true })
+  const lookup = await appwriteServerRequest(config,
+    'users?queries[]=' + encodeURIComponent('equal("prefs.weshbien2_auth0_sub", [' + JSON.stringify(identity.sub) + '])') + '&total=false',
+    { useApiKey: true },
+  )
   const users = Array.isArray(lookup.data?.users) ? lookup.data.users : []
   const matches = users.filter((user: any) =>
     typeof user.$id === 'string'
-    && typeof user.email === 'string'
-    && user.email.trim().toLowerCase() === identity.email!.trim().toLowerCase()
-    && user.emailVerification === true
     && user.prefs?.weshbien2_auth0_sub === identity.sub
   )
   if (!lookup.ok || matches.length !== 1) return fail(res, 'not_linked')
