@@ -291,6 +291,7 @@ export default function AuthPage() {
           </>}
           <button type="submit" disabled={loading}>{loading ? 'Patiente…' : mode === 'login' ? 'Me connecter →' : mode === 'signup' ? 'Créer mon compte →' : 'Envoyer le lien →'}</button>
         </form>
+        {mode === 'signup' && !noEmailMode && <a className="auth-guest-button" href="/auth/login?screen_hint=signup&returnTo=%2Fauth0-register">Créer un compte avec Auth0</a>}
         {mode === 'login' && !noEmailMode && <a className="auth-guest-button" href="/auth/login?returnTo=%2Fapi%2Fappwrite%2Fauth0-login">Continuer avec Auth0</a>}
         {mode === 'login' && !noEmailMode && <button type="button" className="auth-guest-button" onClick={signInWithGoogle} disabled={googleLoading || loading || guestLoading}>{googleLoading ? 'Redirection vers Google…' : 'Continuer avec Google'}</button>}
         {mode === 'login' && !noEmailMode && <p><button type="button" className="auth-link-button" onClick={() => { setMode('forgot'); setMessage('') }}>Mot de passe oublié ?</button></p>}
