@@ -63,7 +63,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (!secret) return res.status(401).json({ error: 'authentication_required' })
   const account = await appwriteServerRequest(config, 'account', { sessionSecret: secret })
   const userId = typeof account.data?.$id === 'string' ? account.data.$id : ''
-  if (!account.ok || !userId || account.data?.emailVerification !== true) return res.status(401).json({ error: 'invalid_session' })
+  if (!account.ok || !userId) return res.status(401).json({ error: 'invalid_session' })
 
   const content = typeof req.body?.content === 'string' ? req.body.content.trim() : ''
   if (!content || content.length > 6000) return res.status(400).json({ error: 'invalid_content' })
