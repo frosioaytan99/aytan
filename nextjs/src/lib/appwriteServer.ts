@@ -103,8 +103,26 @@ export async function appwriteServerRequest(
     })
     const data = await response.json().catch(() => null)
     return { ok: response.ok, status: response.status, data }
-  } catch {
-    return { ok: false, status: 0, data: null }
+  } catch (error: unknown) {
+    // Preserve only a safe network classification; never return request headers,
+    // credentials, URLs, or the original exception text to the browser.
+    const cause = error && typeof error === 'object' && 'cause' in error
+      ? (error as { cause?: unknown }).cause
+      : undefined
+    const causeCode = cause && typeof cause === 'object' && 'code' in cause
+      && typeof (cause as { code?: unknown }).code === 'string'
+      ? (cause as { code: string }).code
+      : ''
+    const networkCode = /^[A-Z0-9_]{2,40}$/i.test(causeCode)
+      ? causeCode
+      : error instanceof Error && /timeout/i.test(error.name)
+        ? 'TIMEOUT'
+        : 'FETCH_FAILED'
+    return {
+      ok: false,
+      status: 0,
+      data: { type: 'network_error', code: 0, message: 'fetch_failed', networkCode },
+    }
   }
 }
 
