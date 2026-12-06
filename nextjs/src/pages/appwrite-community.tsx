@@ -90,6 +90,14 @@ export default function AppwriteCommunityPage() {
             <a href="#friends" className="primary-link">Voir mes amis →</a>
           </section>
 
+          <section className="card appwrite-panel appwrite-auth0-mobile-panel">
+            <div className="appwrite-panel-heading"><div><span className="appwrite-kicker">SÉCURISER TON ACCÈS</span><h2>Relier Auth0</h2></div></div>
+            <p className="home-muted">Associe ton compte Auth0 à ton compte Weshbien2 pour pouvoir te connecter avec Auth0 ensuite. Utilise la même adresse e-mail vérifiée.</p>
+            <form action="/api/appwrite/auth0-link-start" method="POST" className="appwrite-auth0-link">
+              <button className="appwrite-action" type="submit">Relier mon compte Auth0</button>
+            </form>
+          </section>
+
           {typeof router.query.auth0 === 'string' && <p role="status" className={router.query.auth0 === 'linked' ? 'appwrite-pending-note' : 'appwrite-error'}>{router.query.auth0 === 'linked' ? 'Ton compte Auth0 est maintenant relié à ton compte Weshbien2.' : router.query.auth0 === 'email_mismatch' ? "L'adresse e-mail Auth0 doit être identique à celle de ton compte Appwrite." : router.query.auth0 === 'link_expired' ? 'La demande de liaison a expiré. Recommence.' : 'La liaison Auth0 a échoué. Vérifie ton adresse e-mail et réessaie.'}</p>}
           {error&&<p role="alert" className="appwrite-error">{error}</p>}
 
