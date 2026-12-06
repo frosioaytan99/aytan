@@ -31,6 +31,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       status: result.status,
       type: typeof result.data?.type === 'string' ? result.data.type : 'unknown',
       code: typeof result.data?.code === 'number' ? result.data.code : null,
+      networkCode: typeof result.data?.networkCode === 'string' ? result.data.networkCode : null,
+      message: typeof result.data?.message === 'string' ? result.data.message : null,
     })
     if (result.status === 400 || result.status === 401 || result.status === 404) {
       return res.status(401).json({ error: 'invalid_credentials' })
@@ -39,11 +41,23 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const upstreamType = typeof result.data?.type === 'string' && /^[a-z0-9_]{1,80}$/i.test(result.data.type)
       ? result.data.type
       : 'unknown'
+    const upstreamMessage = typeof result.data?.message === 'string'
+      ? result.data.message
+          .replace(/https?:\/\/\S+/gi, '[url]')
+          .replace(/[\r\n\t]/g, ' ')
+          .replace(/[^a-zA-Z0-9À-ÿ .,:;_()/-]/g, '')
+          .slice(0, 180)
+      : ''
+    const networkCode = typeof result.data?.networkCode === 'string' && /^[A-Z0-9_]{2,40}$/i.test(result.data.networkCode)
+      ? result.data.networkCode
+      : ''
     return res.status(503).json({
       error: 'appwrite_auth_unavailable',
       upstreamStatus: result.status,
       upstreamType,
       upstreamCode: typeof result.data?.code === 'number' ? result.data.code : null,
+      upstreamMessage,
+      networkCode,
     })
   }
   if (typeof result.data?.secret !== 'string' || typeof result.data?.expire !== 'string') {
