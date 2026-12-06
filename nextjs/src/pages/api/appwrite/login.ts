@@ -43,8 +43,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       : 'unknown'
     const upstreamMessage = typeof result.data?.message === 'string'
       ? result.data.message
-          .replace(/https?:\\/\\/\\S+/gi, '[url]')
-          .replace(/[\\r\\n\\t]/g, ' ')
+          .replace(/https?:\/\/\S+/gi, '[url]')
+          .replace(/[\r\n\t]/g, ' ')
           .replace(/[^a-zA-Z0-9À-ÿ .,:;_()/-]/g, '')
           .slice(0, 180)
       : ''
