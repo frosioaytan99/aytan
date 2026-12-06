@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import Head from 'next/head'
 import { useRouter } from 'next/router'
@@ -19,6 +19,14 @@ export default function AuthPage() {
   const [loading, setLoading] = useState(false)
   const [guestLoading, setGuestLoading] = useState(false)
   const [googleLoading, setGoogleLoading] = useState(false)
+
+  useEffect(() => {
+    if (!router.isReady) return
+    const auth0Status = String(router.query.auth0 || '')
+    if (auth0Status === 'not_linked') setMessage("Ton compte Auth0 n'est pas encore relié. Connecte-toi avec ta méthode habituelle, puis relie Auth0 depuis ton espace membre.")
+    else if (auth0Status === 'verified_email_required') setMessage("Ton adresse e-mail Auth0 doit être vérifiée avant de pouvoir te connecter.")
+    else if (auth0Status === 'appwrite_unavailable' || auth0Status === 'session_creation_failed') setMessage("La connexion Auth0 est momentanément indisponible. Réessaie dans quelques instants.")
+  }, [router.isReady, router.query.auth0])
 
   async function signInWithGoogle() {
     if (googleLoading || loading || guestLoading) return
@@ -283,6 +291,7 @@ export default function AuthPage() {
           </>}
           <button type="submit" disabled={loading}>{loading ? 'Patiente…' : mode === 'login' ? 'Me connecter →' : mode === 'signup' ? 'Créer mon compte →' : 'Envoyer le lien →'}</button>
         </form>
+        {mode === 'login' && !noEmailMode && <a className="auth-guest-button" href="/auth/login?returnTo=%2Fapi%2Fappwrite%2Fauth0-login">Continuer avec Auth0</a>}
         {mode === 'login' && !noEmailMode && <button type="button" className="auth-guest-button" onClick={signInWithGoogle} disabled={googleLoading || loading || guestLoading}>{googleLoading ? 'Redirection vers Google…' : 'Continuer avec Google'}</button>}
         {mode === 'login' && !noEmailMode && <p><button type="button" className="auth-link-button" onClick={() => { setMode('forgot'); setMessage('') }}>Mot de passe oublié ?</button></p>}
         {mode === 'forgot' && <p><button type="button" className="auth-link-button" onClick={() => { setMode('login'); setMessage('') }}>← Retour à la connexion</button></p>}
