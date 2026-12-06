@@ -101,7 +101,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     getAppwriteSessionCookieName(config.projectId),
   )
   const hasSecret = secret.length > 0
-  const secretFormatValid = /^[A-Za-z0-9._~+\/=\-]{16,512}$/.test(secret)
+  const secretFormatValid = /^[A-Za-z0-9._~+%\/=\-]{16,512}$/.test(secret)
   const expiryTime = new Date(expire).getTime()
   const expiryValid = Number.isFinite(expiryTime) && expiryTime > Date.now()
 
