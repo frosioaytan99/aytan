@@ -176,9 +176,9 @@ export default function AuthPage() {
               const upstreamMessage = typeof fallback?.upstreamMessage === 'string' ? fallback.upstreamMessage : ''
               const networkCode = typeof fallback?.networkCode === 'string' ? fallback.networkCode : ''
               if (upstreamStatus) {
-                setMessage(`Appwrite répond HTTP ${upstreamStatus}${upstreamType ? ` · ${upstreamType}` : ''}${upstreamMessage ? ` : ${upstreamMessage}`}`)
+                setMessage('Appwrite répond HTTP ' + upstreamStatus + (upstreamType ? ' · ' + upstreamType : '') + (upstreamMessage ? ' : ' + upstreamMessage : ''))
               } else if (networkCode || upstreamMessage) {
-                setMessage(`Échec de connexion à Appwrite${networkCode ? ` (${networkCode})` : ''}${upstreamMessage ? ` : ${upstreamMessage}`}`)
+                setMessage('Échec de connexion à Appwrite' + (networkCode ? ' (' + networkCode + ')' : '') + (upstreamMessage ? ' : ' + upstreamMessage : ''))
               } else {
                 setMessage("La connexion de secours ne répond pas pour le moment. Réessaie dans quelques instants.")
               }
