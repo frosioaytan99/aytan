@@ -370,7 +370,7 @@ export default function App({ Component, pageProps }: AppProps) {
     <AnimatedBackground />
     {signedIn && router.pathname === '/conversation' && <div className="private-chat-watermark" aria-hidden="true"><span>WESHBIEN2 • MESSAGE PRIVÉ • NE PAS DIFFUSER</span></div>}
     <div className="global-tools global-tools-top">
-      {signedIn && <PushNotifications />}
+      {signedIn && !appwriteSignedIn && <PushNotifications />}
       {guestName && <span className="guest-name-label">{guestName} · Consultation seule</span>}
       <button type="button" onClick={toggleTheme} aria-label="Changer le thème">{theme === 'dark' ? '☀️ Mode clair' : '🌙 Mode sombre'}</button>
     </div>
@@ -385,7 +385,7 @@ export default function App({ Component, pageProps }: AppProps) {
           <Link prefetch={false} href={'/profile'} className="desktop-profile-link" aria-label="Mon profil" title="Mon profil">{currentUserId?<MemberAvatar userId={currentUserId} name="Mon profil" avatarUrl={avatarUrl} className="account-avatar-image"/>:<NavIcon name="profile"/>}<span>Mon profil</span></Link>
           <Link prefetch={false} href={'/settings'} className="desktop-settings-link">⚙️ <span>Paramètres</span></Link>
           <button type="button" onClick={toggleTheme} aria-label="Changer le thème" title="Changer le thème">{theme==='dark'?'☀️':'🌙'} <span>{theme==='dark'?'Mode clair':'Mode sombre'}</span></button>
-          {appwriteSignedIn && <button type="button" onClick={async()=>{await fetch('/api/appwrite/session',{method:'DELETE',credentials:'same-origin'});setAppwriteSignedIn(false);await router.replace('/auth')}}>↪ Déconnexion</button>}
+          {appwriteSignedIn && <button type="button" onClick={async()=>{await fetch('/api/appwrite/session',{method:'DELETE',credentials:'same-origin'});setAppwriteSignedIn(false);setSignedIn(false);setCurrentUserId('');setUnread(0);setUnreadMessages(0);setAvatarUrl(null);await router.replace('/auth')}}>↪ Déconnexion</button>}
         </div>
       </aside>
       <header className="mobile-community-header">
