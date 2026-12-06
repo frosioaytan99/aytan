@@ -109,6 +109,7 @@ export default function AppwriteCommunityPage() {
             <div className="appwrite-welcome-art" aria-hidden="true"><span className="appwrite-orbit orbit-a"/><span className="appwrite-orbit orbit-b"/><span className="appwrite-welcome-heart">♡</span><span className="appwrite-sparkle sparkle-a">✦</span><span className="appwrite-sparkle sparkle-b">✧</span></div>
           </section>
 
+          {typeof router.query.auth0 === 'string' && <p role="status" className={router.query.auth0 === 'linked' ? 'appwrite-pending-note' : 'appwrite-error'}>{router.query.auth0 === 'linked' ? 'Ton compte Auth0 est maintenant relié à ton compte Weshbien2.' : router.query.auth0 === 'email_mismatch' ? "L'adresse e-mail Auth0 doit être identique à celle de ton compte Appwrite." : router.query.auth0 === 'link_expired' ? 'La demande de liaison a expiré. Recommence.' : 'La liaison Auth0 a échoué. Vérifie ton adresse e-mail et réessaie.'}</p>}
           {error&&<p role="alert" className="appwrite-error">{error}</p>}
 
           <div className="appwrite-stat-grid">
@@ -147,7 +148,7 @@ export default function AppwriteCommunityPage() {
       </section>
 
       <aside className="right-card appwrite-right-column">
-        <div className="appwrite-right-heading"><span className="appwrite-kicker">TON COMPTE</span><h3>Tout est prêt.</h3><p>Ta connexion est active et ton espace membre est accessible.</p><div className="appwrite-online"><i/> Connecté avec Appwrite</div></div>
+        <div className="appwrite-right-heading"><span className="appwrite-kicker">TON COMPTE</span><h3>Tout est prêt.</h3><p>Ta connexion est active et ton espace membre est accessible.</p><div className="appwrite-online"><i/> Connecté avec Appwrite</div><form action="/api/appwrite/auth0-link-start" method="POST" className="appwrite-auth0-link"><button className="appwrite-action" type="submit">Relier mon compte Auth0</button><small>Tu dois utiliser la même adresse e-mail vérifiée que sur ton compte Appwrite.</small></form></div>
         <div className="appwrite-right-tip"><span>✦</span><strong>Le petit conseil</strong><p>Complète ton cercle en ajoutant des personnes avec qui tu as envie d’échanger.</p><a href="#friends">Ajouter un ami →</a></div>
         <div className="appwrite-right-security"><span>♢</span><div><strong>Un espace respectueux</strong><p>Prends le temps de faire connaissance et respecte les autres membres.</p></div></div>
         <button className="appwrite-right-logout" type="button" onClick={logout} disabled={!!busy}>↪ Se déconnecter</button>
