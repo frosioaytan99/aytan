@@ -46,7 +46,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (!appwriteSecret) return res.status(401).json({ error: 'appwrite_session_required' })
   const account = await appwriteServerRequest(config, 'account', { sessionSecret: appwriteSecret })
   const userId = typeof account.data?.$id === 'string' ? account.data.$id : ''
-  if (!account.ok || !userId || account.data?.emailVerification !== true || typeof account.data?.email !== 'string') {
+  if (!account.ok || !userId) {
     return res.status(401).json({ error: 'verified_appwrite_account_required' })
   }
 
