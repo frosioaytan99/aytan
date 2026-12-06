@@ -1,6 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { randomUUID } from 'crypto'
 import { appwriteServerRequest, getAppwriteDatabaseId, getAppwriteServerConfig, getAppwriteSessionCookieName, isSameOriginRequest } from '../../../lib/appwriteServer'
+import { verifyAppwriteModerationToken } from '../../../lib/appwriteModerationToken'
 
 type Row = Record<string, any>
 function cookie(req: NextApiRequest, name: string) {
@@ -106,6 +107,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const action=typeof body.action==='string'?body.action:''
     const now=new Date().toISOString()
 
+    if(action==='publish'){
+      const text=typeof body.body==='string'?body.body.trim():''
+      if(!text||text.length>1200)return res.status(400).json({error:'invalid_post'})
+      if(!verifyAppwriteModerationToken(config.apiKey,body.moderation_token,uid,text))return res.status(403).json({error:'moderation_required'})
+      const created=await create(config,db,'posts',{id:randomUUID(),author_id:uid,body:text,image_url:null,image_urls:'[]',is_anonymous:false,created_at:now})
+      return created.ok?res.status(201).json({ok:true}):res.status(503).json({error:'post_create_failed'})
+    }
     if(action==='like'){
       const postId=typeof body.post_id==='string'?body.post_id:''
       if(!postId)return res.status(400).json({error:'invalid_post'})
