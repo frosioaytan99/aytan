@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { CSSProperties, FormEvent } from 'react'
+import type { FormEvent } from 'react'
 import { useRouter } from 'next/router'
 import Link from 'next/link'
 
@@ -43,9 +43,7 @@ export default function AppwriteCommunityPage() {
   const incoming = useMemo(()=>data?.friends.filter(x=>x.status==='pending'&&x.recipient_id===data.user.id)||[],[data])
   const outgoing = useMemo(()=>data?.friends.filter(x=>x.status==='pending'&&x.sender_id===data.user.id)||[],[data])
   const friends = useMemo(()=>data?.friends.filter(x=>x.status==='accepted')||[],[data])
-  const latest = useMemo(()=>
-    [...(data?.messages||[])].sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)),
-  [data])
+  const latest = useMemo(()=>[...(data?.messages||[])].sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)),[data])
 
   async function act(key:string, action:()=>Promise<unknown>) {
     setBusy(key); setError('')
@@ -72,57 +70,87 @@ export default function AppwriteCommunityPage() {
   }
   const personFor = (id:string) => friends.find(f=>f.sender_id===id||f.recipient_id===id)?.person || data?.friends.find(f=>f.sender_id===id||f.recipient_id===id)?.person
 
-  return <main style={{minHeight:'100vh',background:'radial-gradient(ellipse at top,#26204a 0,#11111d 48%,#090910 100%)',color:'#f5f3ff',padding:'28px 16px 60px'}}>
-    <div style={{maxWidth:960,margin:'0 auto'}}>
-      <header style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,flexWrap:'wrap',marginBottom:28}}>
-        <Link href="/" style={{fontSize:24,fontWeight:900,color:'white',textDecoration:'none'}}>weshbien2<span style={{color:'#a78bfa'}}>.</span></Link>
-        <div style={{display:'flex',gap:10,alignItems:'center'}}><span style={{fontSize:12,color:'#c4b5fd'}}>Connexion Appwrite de secours</span><button onClick={logout} disabled={busy==='logout'} style={buttonStyle}>{busy==='logout'?'Déconnexion…':'Déconnexion'}</button></div>
-      </header>
-      {loading?<section style={panelStyle}>Chargement de ton espace…</section>:!data?<section style={panelStyle}><h1>Ton espace est momentanément indisponible</h1><p>{error||'Impossible de charger ton compte.'}</p><button style={buttonStyle} onClick={()=>{setLoading(true);void load()}}>Réessayer</button></section>:<>
-        <section style={{...panelStyle,marginBottom:18}}>
-          <div style={{fontSize:11,letterSpacing:2,color:'#c4b5fd',fontWeight:800}}>ESPACE MEMBRE · MODE DE SECOURS</div>
-          <h1 style={{fontSize:30,margin:'8px 0'}}>{data.profile.display_name||data.profile.username||'Bienvenue'}</h1>
-          <p style={{margin:0,color:'#c4b5fd'}}>@{data.profile.username||'membre'} · {data.user.email}</p>
-          <p style={{color:'#cbd5e1',marginBottom:0}}>Ton compte Appwrite fonctionne. Les fonctions disponibles ici sont les amis et les messages texte. Les autres sections restent temporairement liées à Supabase.</p>
-        </section>
-        {error&&<p role="alert" style={{background:'#7f1d1d55',border:'1px solid #ef444466',padding:12,borderRadius:12}}>{error}</p>}
-        <section style={{...panelStyle,marginBottom:18}}>
-          <h2 style={headingStyle}>Demandes reçues ({incoming.length})</h2>
-          {incoming.length===0?<p style={mutedStyle}>Aucune demande en attente.</p>:incoming.map(row=><div key={row.id} style={itemStyle}><div><strong>{row.person?.display_name||row.person?.username||'Membre'}</strong><div style={mutedStyle}>@{row.person?.username||'membre'}</div></div><div style={{display:'flex',gap:8}}><button style={buttonStyle} disabled={!!busy} onClick={()=>void answer(row,'accepted')}>Accepter</button><button style={buttonStyle} disabled={!!busy} onClick={()=>void answer(row,'declined')}>Refuser</button></div></div>)}
-        </section>
-        <section style={{...panelStyle,marginBottom:18}}>
-          <h2 style={headingStyle}>Ajouter un ami</h2>
-          <form onSubmit={e=>{e.preventDefault();if(!friendUsername.trim())return;void act('friend',async()=>{await communityAction({action:'request_friend',target_username:friendUsername.trim()});setFriendUsername('')})}} style={{display:'flex',gap:10,flexWrap:'wrap'}}>
-            <input value={friendUsername} onChange={e=>setFriendUsername(e.target.value)} maxLength={20} placeholder="Pseudo du membre" style={{...fieldStyle,flex:'1 1 220px'}}/>
-            <button type="submit" style={buttonStyle} disabled={!!busy||!friendUsername.trim()}>{busy==='friend'?'Envoi…':'Envoyer une demande'}</button>
-          </form>
-        </section>
-        <section style={{...panelStyle,marginBottom:18}}>
-          <h2 style={headingStyle}>Mes amis ({friends.length})</h2>
-          {friends.length===0?<p style={mutedStyle}>Tu n’as pas encore d’amis sur ce compte de secours.</p>:friends.map(row=><div key={row.id} style={itemStyle}><div><strong>{row.person?.display_name||row.person?.username||'Membre'}</strong><div style={mutedStyle}>@{row.person?.username||'membre'}</div></div><button style={buttonStyle} disabled={!!busy} onClick={()=>void remove(row)}>Retirer</button></div>)}
-          {outgoing.length>0&&<p style={mutedStyle}>Demandes envoyées : {outgoing.length}</p>}
-        </section>
-        <section style={{...panelStyle,marginBottom:18}}>
-          <h2 style={headingStyle}>Envoyer un message</h2>
-          {friends.length===0?<p style={mutedStyle}>Tu dois d’abord être ami avec un membre pour lui écrire.</p>:<form onSubmit={send} style={{display:'grid',gap:10}}>
-            <select value={target} onChange={e=>setTarget(e.target.value)} required style={fieldStyle}><option value="">Choisir un ami…</option>{friends.map(row=>{const id=row.sender_id===data.user.id?row.recipient_id:row.sender_id;return <option key={row.id} value={id}>{row.person?.display_name||row.person?.username||'Membre'}</option>})}</select>
-            <textarea value={draft} onChange={e=>setDraft(e.target.value)} maxLength={3000} required placeholder="Écris ton message…" style={{...fieldStyle,minHeight:90,resize:'vertical'}}/>
-            <button type="submit" disabled={!!busy||!target||!draft.trim()} style={buttonStyle}>{busy==='send'?'Envoi…':'Envoyer le message'}</button>
-          </form>}
-        </section>
-        <section style={panelStyle}>
-          <h2 style={headingStyle}>Conversations récentes</h2>
-          {latest.length===0?<p style={mutedStyle}>Aucun message pour le moment.</p>:latest.map(message=>{const other=message.sender===data.user.id?message.recipient:message.sender;return <article key={message.id} style={{padding:'12px 0',borderBottom:'1px solid #ffffff18'}}><strong>{personFor(other)?.display_name||personFor(other)?.username||'Membre'}</strong><p style={{margin:'5px 0',color:'#dbeafe',whiteSpace:'pre-wrap'}}>{message.sender===data.user.id?'Vous : ':''}{message.body||message.subject||'Message'}</p><div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8}}><small style={mutedStyle}>{new Date(message.created_at).toLocaleString('fr-FR')}{message.recipient===data.user.id&&!message.is_read?' · Non lu':''}</small>{message.recipient===data.user.id&&!message.is_read&&<button style={buttonStyle} disabled={!!busy} onClick={()=>void act(message.id,()=>communityAction({action:'mark_read',message_id:message.id}))}>Marquer comme lu</button>}</div></article>})}
-        </section>
-        <p style={{fontSize:12,color:'#94a3b8',textAlign:'center',marginTop:18}}>Mode de secours limité : pas encore de photos, vocaux, réactions, notifications temps réel ni synchronisation automatique avec Supabase.</p>
-      </>}
+  return <main className="app-shell appwrite-space">
+    <header className="app-header appwrite-topbar">
+      <Link href="/" className="brand"><span className="brand-mark">w</span><span>weshbien2<span>.</span></span></Link>
+      <nav aria-label="Navigation de l’espace membre">
+        <a className="active" href="#home">Mon espace</a>
+        <a href="#friends">Amis</a>
+        <a href="#messages">Messages</a>
+      </nav>
+      <button className="appwrite-logout" type="button" onClick={logout} disabled={busy==='logout'}>{busy==='logout'?'Déconnexion…':'Déconnexion'}</button>
+    </header>
+
+    <div className="app-layout appwrite-layout" id="home">
+      <aside className="side-card appwrite-sidebar">
+        <div className="appwrite-profile-mini">
+          <div className="appwrite-avatar">{(data?.profile.display_name||data?.profile.username||'W').slice(0,1).toUpperCase()}</div>
+          <div><strong>{data?.profile.display_name||data?.profile.username||'Mon profil'}</strong><small>@{data?.profile.username||'membre'}</small></div>
+        </div>
+        <div className="appwrite-menu-label">TON ESPACE</div>
+        <a className="appwrite-menu-active" href="#home"><span>⌂</span> Vue d’ensemble</a>
+        <a href="#requests"><span>♧</span> Demandes d’amis <b>{incoming.length}</b></a>
+        <a href="#friends"><span>♡</span> Mes amis <b>{friends.length}</b></a>
+        <a href="#messages"><span>✉</span> Messages <b>{data?.messages.filter(m=>m.recipient===data.user.id&&!m.is_read).length||0}</b></a>
+        <div className="appwrite-sidebar-note"><span>✦</span><p>Un espace pour faire connaissance, partager et discuter en toute simplicité.</p></div>
+        <button type="button" className="appwrite-side-logout" onClick={logout} disabled={!!busy}>↪ Déconnexion</button>
+      </aside>
+
+      <section className="feed-column appwrite-main-column">
+        {loading ? <section className="card appwrite-state-card"><div className="appwrite-loader"/>Chargement de ton espace…</section> : !data ? <section className="card appwrite-state-card"><div className="appwrite-state-icon">!</div><h1>Ton espace est momentanément indisponible</h1><p>{error||'Impossible de charger ton compte.'}</p><button className="appwrite-action" onClick={()=>{setLoading(true);void load()}}>Réessayer</button></section> : <>
+          <section className="appwrite-welcome">
+            <div className="appwrite-welcome-copy">
+              <span className="appwrite-kicker">BIENVENUE SUR WESHBien2</span>
+              <h1>Heureux de te retrouver, <span>{data.profile.display_name||data.profile.username||'toi'}</span> !</h1>
+              <p>Retrouve tes amis et reprends tes conversations là où tu les as laissées.</p>
+              <a href="#friends" className="appwrite-welcome-button">Voir mes amis <span>→</span></a>
+            </div>
+            <div className="appwrite-welcome-art" aria-hidden="true"><span className="appwrite-orbit orbit-a"/><span className="appwrite-orbit orbit-b"/><span className="appwrite-welcome-heart">♡</span><span className="appwrite-sparkle sparkle-a">✦</span><span className="appwrite-sparkle sparkle-b">✧</span></div>
+          </section>
+
+          {error&&<p role="alert" className="appwrite-error">{error}</p>}
+
+          <div className="appwrite-stat-grid">
+            <a className="appwrite-stat card" href="#friends"><span className="appwrite-stat-icon violet">♡</span><span><strong>{friends.length}</strong><small>Amis</small></span><i>→</i></a>
+            <a className="appwrite-stat card" href="#requests"><span className="appwrite-stat-icon cyan">♧</span><span><strong>{incoming.length}</strong><small>Demandes reçues</small></span><i>→</i></a>
+            <a className="appwrite-stat card" href="#messages"><span className="appwrite-stat-icon pink">✉</span><span><strong>{latest.length}</strong><small>Messages</small></span><i>→</i></a>
+          </div>
+
+          <section className="card appwrite-panel" id="requests">
+            <div className="appwrite-panel-heading"><div><span className="appwrite-kicker">FAIRE CONNAISSANCE</span><h2>Demandes d’amis</h2></div><span className="appwrite-count">{incoming.length}</span></div>
+            {incoming.length===0?<div className="appwrite-empty"><span>♧</span><p>Tu n’as pas de nouvelle demande pour le moment.</p></div>:incoming.map(row=><div key={row.id} className="appwrite-person-row"><div className="appwrite-person-avatar">{(row.person?.display_name||row.person?.username||'M').slice(0,1).toUpperCase()}</div><div className="appwrite-person-info"><strong>{row.person?.display_name||row.person?.username||'Membre'}</strong><small>@{row.person?.username||'membre'}</small></div><div className="appwrite-row-actions"><button className="appwrite-action" disabled={!!busy} onClick={()=>void answer(row,'accepted')}>Accepter</button><button className="appwrite-quiet-action" disabled={!!busy} onClick={()=>void answer(row,'declined')}>Refuser</button></div></div>)}
+          </section>
+
+          <section className="card appwrite-panel" id="friends">
+            <div className="appwrite-panel-heading"><div><span className="appwrite-kicker">TON CERCLE</span><h2>Mes amis</h2></div><span className="appwrite-count">{friends.length}</span></div>
+            <form className="appwrite-add-friend" onSubmit={e=>{e.preventDefault();if(!friendUsername.trim())return;void act('friend',async()=>{await communityAction({action:'request_friend',target_username:friendUsername.trim()});setFriendUsername('')})}}>
+              <label htmlFor="appwrite-friend-username">Ajouter quelqu’un par son pseudo</label>
+              <div><input id="appwrite-friend-username" value={friendUsername} onChange={e=>setFriendUsername(e.target.value)} maxLength={20} placeholder="Ex. alex_23"/><button className="appwrite-action" type="submit" disabled={!!busy||!friendUsername.trim()}>{busy==='friend'?'Envoi…':'Ajouter'}</button></div>
+            </form>
+            {friends.length===0?<div className="appwrite-empty"><span>♡</span><p>Ton cercle est encore vide. Envoie une demande pour commencer !</p></div>:friends.map(row=><div key={row.id} className="appwrite-person-row"><div className="appwrite-person-avatar">{(row.person?.display_name||row.person?.username||'M').slice(0,1).toUpperCase()}</div><div className="appwrite-person-info"><strong>{row.person?.display_name||row.person?.username||'Membre'}</strong><small>@{row.person?.username||'membre'}</small></div><button className="appwrite-quiet-action" disabled={!!busy} onClick={()=>void remove(row)}>Retirer</button></div>)}
+            {outgoing.length>0&&<p className="appwrite-pending-note">{outgoing.length} demande{outgoing.length>1?'s':''} envoyée{outgoing.length>1?'s':''} en attente de réponse.</p>}
+          </section>
+
+          <section className="card appwrite-panel" id="messages">
+            <div className="appwrite-panel-heading"><div><span className="appwrite-kicker">RESTER EN CONTACT</span><h2>Messages récents</h2></div><span className="appwrite-count">{latest.length}</span></div>
+            {friends.length===0?<div className="appwrite-empty"><span>✉</span><p>Ajoute d’abord un ami pour commencer à discuter.</p></div>:<form className="appwrite-compose" onSubmit={send}>
+              <label htmlFor="appwrite-message-target">À qui veux-tu écrire ?</label>
+              <select id="appwrite-message-target" value={target} onChange={e=>setTarget(e.target.value)} required><option value="">Choisir un ami…</option>{friends.map(row=>{const id=row.sender_id===data.user.id?row.recipient_id:row.sender_id;return <option key={row.id} value={id}>{row.person?.display_name||row.person?.username||'Membre'}</option>})}</select>
+              <textarea value={draft} onChange={e=>setDraft(e.target.value)} maxLength={3000} required placeholder="Écris ton message…"/>
+              <button className="appwrite-action" type="submit" disabled={!!busy||!target||!draft.trim()}>{busy==='send'?'Envoi…':'Envoyer le message →'}</button>
+            </form>}
+            {latest.length===0?<div className="appwrite-empty appwrite-empty-compact"><p>Aucune conversation pour le moment.</p></div>:latest.map(message=>{const other=message.sender===data.user.id?message.recipient:message.sender;const person=personFor(other);return <article key={message.id} className="appwrite-message-row"><div className="appwrite-person-avatar">{(person?.display_name||person?.username||'M').slice(0,1).toUpperCase()}</div><div className="appwrite-message-content"><div><strong>{person?.display_name||person?.username||'Membre'}</strong><small>{new Date(message.created_at).toLocaleString('fr-FR')}{message.recipient===data.user.id&&!message.is_read?' · Non lu':''}</small></div><p>{message.sender===data.user.id?'Vous : ':''}{message.body||message.subject||'Message'}</p></div>{message.recipient===data.user.id&&!message.is_read&&<button className="appwrite-read-button" disabled={!!busy} onClick={()=>void act(message.id,()=>communityAction({action:'mark_read',message_id:message.id}))}>Marquer lu</button>}</article>})}
+          </section>
+          <p className="appwrite-limited-note"><span>ⓘ</span> Tu utilises actuellement la connexion de secours. Les amis et les messages texte sont disponibles ; les autres fonctions seront réactivées avec la synchronisation complète.</p>
+        </>}
+      </section>
+
+      <aside className="right-card appwrite-right-column">
+        <div className="appwrite-right-heading"><span className="appwrite-kicker">TON COMPTE</span><h3>Tout est prêt.</h3><p>Ta connexion est active et ton espace membre est accessible.</p><div className="appwrite-online"><i/> Connecté avec Appwrite</div></div>
+        <div className="appwrite-right-tip"><span>✦</span><strong>Le petit conseil</strong><p>Complète ton cercle en ajoutant des personnes avec qui tu as envie d’échanger.</p><a href="#friends">Ajouter un ami →</a></div>
+        <div className="appwrite-right-security"><span>♢</span><div><strong>Un espace respectueux</strong><p>Prends le temps de faire connaissance et respecte les autres membres.</p></div></div>
+        <button className="appwrite-right-logout" type="button" onClick={logout} disabled={!!busy}>↪ Se déconnecter</button>
+      </aside>
     </div>
   </main>
 }
-
-const panelStyle:CSSProperties={background:'#171725e8',border:'1px solid #8b5cf633',borderRadius:18,padding:20,boxShadow:'0 16px 50px #0005'}
-const headingStyle:React.CSSProperties={fontSize:19,margin:'0 0 14px'}
-const mutedStyle:React.CSSProperties={color:'#a5b4c8',fontSize:13}
-const itemStyle:React.CSSProperties={display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,padding:'12px 0',borderBottom:'1px solid #ffffff18'}
-const buttonStyle:React.CSSProperties={border:'1px solid #a78bfa66',background:'#7c3aed33',color:'#f5f3ff',borderRadius:10,padding:'9px 13px',fontWeight:700,cursor:'pointer'}
-const fieldStyle:React.CSSProperties={width:'100%',background:'#0f1020',border:'1px solid #8b5cf655',borderRadius:10,padding:12,color:'#fff',font:'inherit'}
