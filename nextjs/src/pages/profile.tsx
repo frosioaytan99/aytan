@@ -52,6 +52,8 @@ export default function ProfilePage() {
  const [followerCount,setFollowerCount]=useState(0)
  const [activeProfileTab,setActiveProfileTab]=useState<'about'|'photos'>('about')
  const [expandedProfilePreview,setExpandedProfilePreview]=useState(false)
+ const [appwriteMode,setAppwriteMode]=useState(false)
+ async function appwriteAction(action:string,extra:Record<string,unknown>={}){const response=await fetch('/api/appwrite/profile',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...extra}),cache:'no-store'});const payload=await response.json().catch(()=>({}));return {response,payload}}
  function revealCoupleCelebration(relationship:CoupleRelationship|null){
   if(!relationship?.id||!relationship.partner?.id)return
   setCouplePartner(relationship)
@@ -75,6 +77,29 @@ export default function ProfilePage() {
   let cancelled=false
   async function loadProfile(){
    setLoading(true);setStatus('')
+   const appwriteSessionResponse=await fetch('/api/appwrite/session',{cache:'no-store'})
+   const appwriteSession=await appwriteSessionResponse.json().catch(()=>({}))
+   if(cancelled)return
+   if(appwriteSessionResponse.ok&&appwriteSession.authenticated&&appwriteSession.user?.id){
+    setAppwriteMode(true)
+    const userId=String(appwriteSession.user.id),target=typeof router.query.id==='string'?router.query.id:userId
+    setUid(target);setCurrentUser(userId);setMe(target===userId);setCompatibility(null);setCoupleStatus('');setCouplePartner(null)
+    const response=await fetch('/api/appwrite/profile?id='+encodeURIComponent(target),{cache:'no-store'})
+    const payload=await response.json().catch(()=>({}))
+    if(cancelled)return
+    if(!response.ok||!payload.profile){setProfile(null);setStatus(response.status===404?'Ce profil est introuvable ou indisponible.':'Impossible de charger ce profil avec Appwrite.');setLoading(false);return}
+    const data=payload.profile as ProfileData
+    setProfile(data);setProfileRole(payload.role||'member');setProfileBadges(payload.badges||[]);setFriendRequest(payload.friendRequest||null)
+    setBlocked(!!payload.blocked);setFriendCount(Number(payload.friendCount)||0);setProfileViews(Number(payload.profileViews)||0)
+    setLikeCount(Number(payload.likeCount)||0);setLiked(!!payload.liked);setFollowerCount(Number(payload.followerCount)||0);setFollowing(!!payload.following)
+    setProfilePhotoUrls(Array.isArray(payload.profilePhotos)?payload.profilePhotos:data.gallery_urls||[])
+    setName(data.display_name||'');setUsername(data.username||'');setBio(data.bio||'');setInterests(data.interests||'');setAvatarUrl(data.avatar_url||'')
+    setAge(data.age?String(data.age):'');setCity(data.city||'');setFavoriteMusic(data.favorite_music||'');setHobbies(data.hobbies||'');setGender(data.gender||'')
+    setGalleryUrls(data.gallery_urls||[])
+    if(target!==userId)await appwriteAction('view',{target_id:target})
+    setLoading(false);return
+   }
+   setAppwriteMode(false)
    const {data:{user},error:authError}=await supabase.auth.getUser()
    if(cancelled)return
    if(authError||!user){router.replace('/auth');return}
@@ -125,6 +150,7 @@ export default function ProfilePage() {
  async function reportProfile(){
   const reason=window.prompt('Pourquoi souhaites-tu signaler ce profil ?')
   if(!reason||reason.trim().length<3)return
+  if(appwriteMode){const {response}=await appwriteAction('report',{target_id:uid,reason:reason.trim().slice(0,1000)});setStatus(response.ok?'Profil signalé. Merci de nous aider à protéger la communauté.':'Signalement impossible.');return}
   const {data:{user}}=await supabase.auth.getUser()
   if(!user)return
   const {error}=await supabase.from('reports').insert({reporter_id:user.id,content_type:'profile',content_id:uid,reason:reason.trim().slice(0,1000),status:'pending'})
@@ -176,6 +202,7 @@ export default function ProfilePage() {
   setStatus('')
   const parsedAge=age.trim()===''?null:Number(age)
   if(parsedAge!==null&&(!Number.isInteger(parsedAge)||parsedAge<13||parsedAge>26)){setStatus('L’âge doit être compris entre 13 et 26 ans.');return}
+  if(appwriteMode){const {response,payload}=await appwriteAction('save',{username,display_name:name,bio,interests,avatar_url:avatarUrl,age:parsedAge,city,favorite_music:favoriteMusic,hobbies,gender,gallery_urls:galleryUrls});if(!response.ok){setStatus(payload.error==='invalid_profile'?'Vérifie ton pseudo et ton âge.':'Enregistrement impossible avec Appwrite.');return}setProfile(payload.profile as ProfileData);setStatus('Profil enregistré !');return}
   const {data,error}=await supabase.from('profiles').upsert({id:uid,display_name:name.trim(),username:username.trim().toLowerCase(),bio:bio.trim(),interests:interests.trim(),avatar_url:avatarUrl||null,is_private:false,age:parsedAge,city:city.trim(),favorite_music:favoriteMusic.trim(),hobbies:hobbies.trim(),gender:gender||null,gallery_urls:galleryUrls},{onConflict:'id'}).select('id,display_name,username,bio,interests,avatar_url,is_private,age,city,favorite_music,hobbies,gender,gallery_urls').single()
   if(error){setStatus('Enregistrement impossible : '+error.message);return}
   setProfile(data as ProfileData);setStatus('Profil enregistré !')
@@ -183,6 +210,7 @@ export default function ProfilePage() {
  async function toggleFollow(){
   if(!currentUser||!uid||friendBusy||blocked)return
   setFriendBusy(true);setStatus('')
+  if(appwriteMode){const {response,payload}=await appwriteAction('follow',{target_id:uid});if(response.ok){setFollowing(!!payload.active);setFollowerCount(v=>Math.max(0,v+(payload.active?1:-1)))}else setStatus('Impossible de modifier cet abonnement.');setFriendBusy(false);return}
   if(following){
    const {error}=await supabase.from('profile_follows').delete().eq('follower_id',currentUser).eq('followed_id',uid)
    if(error)setStatus('Impossible de ne plus suivre ce profil : '+error.message)
@@ -197,6 +225,7 @@ export default function ProfilePage() {
  async function toggleLike(){
   if(!currentUser||!uid||friendBusy)return
   setFriendBusy(true);setStatus('')
+  if(appwriteMode){const {response,payload}=await appwriteAction('like',{target_id:uid});if(response.ok){setLiked(!!payload.active);setLikeCount(v=>Math.max(0,v+(payload.active?1:-1)))}else setStatus('Impossible de modifier le like.');setFriendBusy(false);return}
   if(liked){
    const {error}=await supabase.from('profile_likes').delete().eq('from_user_id',currentUser).eq('to_user_id',uid)
    if(error)setStatus('Impossible de retirer le like : '+error.message)
@@ -211,6 +240,7 @@ export default function ProfilePage() {
  async function sendFriendRequest(){
   if(!currentUser||!uid||friendBusy)return
   setFriendBusy(true);setStatus('')
+  if(appwriteMode){const {response}=await appwriteAction('friend_request',{target_id:uid});if(response.ok)setFriendRequest({id:'pending',sender_id:currentUser,recipient_id:uid,status:'pending'});else setStatus(response.status===409?'Une demande existe déjà entre vous.':'Demande impossible.');setFriendBusy(false);return}
   const {data,error}=await supabase.from('friend_requests').insert({sender_id:currentUser,recipient_id:uid}).select('id,sender_id,recipient_id,status').single()
   if(error)setStatus(error.code==='23505'?'Une demande existe déjà entre vous.':'Demande impossible : '+error.message)
   else setFriendRequest(data as FriendRequest)
@@ -219,6 +249,7 @@ export default function ProfilePage() {
  async function answerFriendRequest(answer:'accepted'|'declined'){
   if(!friendRequest||friendBusy)return
   setFriendBusy(true);setStatus('')
+  if(appwriteMode){const {response}=await appwriteAction('friend_answer',{target_id:uid,request_id:friendRequest.id,answer});if(response.ok){setFriendRequest({...friendRequest,status:answer});if(answer==='accepted')setFriendCount(v=>v+1)}else setStatus('Action impossible.');setFriendBusy(false);return}
   const {data,error}=await supabase.from('friend_requests').update({status:answer,updated_at:new Date().toISOString()}).eq('id',friendRequest.id).eq('status','pending').select('id,sender_id,recipient_id,status').single()
   if(error)setStatus('Action impossible : '+error.message)
   else{setFriendRequest(data as FriendRequest);if(answer==='accepted')setFriendCount(v=>v+1)}
@@ -227,7 +258,7 @@ export default function ProfilePage() {
  async function removeFriend(){
   if(!friendRequest||friendRequest.status!=='accepted'||friendBusy)return
   if(!window.confirm('Retirer cette personne de tes amis ?'))return
-  setFriendBusy(true);const {error}=await supabase.from('friend_requests').delete().eq('id',friendRequest.id)
+  setFriendBusy(true);if(appwriteMode){const {response}=await appwriteAction('friend_remove',{target_id:uid});if(response.ok){setFriendRequest(null);setFriendCount(v=>Math.max(0,v-1));setStatus('Cette personne a été retirée de tes amis.')}else setStatus('Impossible de retirer cet ami.');setFriendBusy(false);return};const {error}=await supabase.from('friend_requests').delete().eq('id',friendRequest.id)
   if(error)setStatus('Impossible de retirer cet ami : '+error.message)
   else{setFriendRequest(null);setFriendCount(v=>Math.max(0,v-1));setStatus('Cette personne a été retirée de tes amis.')}
   setFriendBusy(false)
@@ -269,6 +300,7 @@ export default function ProfilePage() {
   const action=blocked?'débloquer':'bloquer'
   if(!window.confirm('Veux-tu vraiment '+action+' cette personne ?'))return
   setFriendBusy(true);setStatus('')
+  if(appwriteMode){const {response,payload}=await appwriteAction('block',{target_id:uid});if(response.ok){setBlocked(!!payload.blocked);setStatus(payload.blocked?'Cette personne est bloquée.':'Cette personne est débloquée.')}else setStatus('Impossible de modifier le blocage.');setFriendBusy(false);return}
   if(blocked){
    const {error}=await supabase.from('blocks').delete().eq('blocker_id',currentUser).eq('blocked_id',uid)
    if(error)setStatus('Impossible de débloquer : '+error.message)
