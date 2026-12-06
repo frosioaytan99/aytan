@@ -34,7 +34,7 @@ Les chiffres ci-dessous sont un instantané de préparation, pas un certificat d
 
 | Élément | Supabase source | Appwrite cible |
 |---|---:|---:|
-| Tables applicatives | 55 tables publiques | 56 tables |
+| Tables applicatives | 56 tables publiques | 56 tables |
 | Comptes Auth | 42 utilisateurs | 53 utilisateurs Appwrite |
 | Profils | 42 | 46 |
 | Messages privés | 926 | 1 118 |
@@ -63,7 +63,7 @@ Le transfert des fichiers doit préserver le chemin logique, le type MIME, la ta
 ## Points techniques à traiter
 
 1. **Comptes et identités** : établir une table de correspondance explicite entre `auth.users.id`, les profils Appwrite et les utilisateurs Appwrite. Les totaux 42 / 46 / 53 ne correspondent pas. Ne pas supposer que l'ID d'un profil est l'ID d'un utilisateur Appwrite. Vérifier le parcours de connexion actuel (Auth0 et/ou Appwrite) et les règles de récupération de compte. Ne pas copier des mots de passe hachés sans vérifier la compatibilité du format et du mécanisme d'import.
-2. **Schéma** : comparer les 55 tables publiques Supabase aux 56 tables Appwrite, colonnes, types, champs obligatoires, valeurs par défaut, index, relations et règles de sécurité. Identifier toute table manquante ou spécifique à Appwrite.
+2. **Schéma** : comparer les 56 tables publiques Supabase aux 56 tables Appwrite, colonnes, types, champs obligatoires, valeurs par défaut, index, relations et règles de sécurité. Identifier toute table manquante ou spécifique à Appwrite.
 3. **Données** : comparer les lignes par clé primaire, repérer les collisions d'ID, les champs absents, les valeurs transformées et les références orphelines. Les totaux supérieurs côté Appwrite imposent une stratégie de fusion, pas de remplacement.
 4. **Storage** : inventorier les 124 objets, récupérer les métadonnées et vérifier les téléchargements. Transférer par lots, vérifier taille et empreinte (SHA-256), puis rattacher les nouveaux identifiants de fichiers aux lignes concernées.
 5. **Fonctionnalités** : valider messages individuels et de groupe, pièces jointes, photos publiques/privées, profils, relations, notifications, modération, rapports, paramètres, rôles, blocages et historiques utiles.
@@ -135,7 +135,7 @@ La clé Supabase doit permettre de lire toutes les tables et Storage ; la clé A
 - [x] Base Appwrite et bucket cible identifiés.
 - [x] Premier inventaire des tables et volumes effectué.
 - [x] Écarts majeurs comptes / profils / messages / médias identifiés.
-- [ ] Comparaison exhaustive des 55 tables et 56 tables.
+- [ ] Comparaison exhaustive des 56 tables et 56 tables.
 - [ ] Mapping des identités et des clés étrangères validé.
 - [ ] Export de sauvegarde vérifié.
 - [ ] Script de transfert idempotent et reprise par lots testé.
