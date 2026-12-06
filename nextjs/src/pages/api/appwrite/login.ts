@@ -65,7 +65,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const hasExpire = typeof result.data?.expire === 'string'
   const secret = hasSecret ? result.data.secret as string : ''
   const expire = hasExpire ? result.data.expire as string : ''
-  const secretFormatValid = /^[A-Za-z0-9._~-]{16,512}$/.test(secret)
+  const secretFormatValid = /^[A-Za-z0-9._~+\/=\-]{16,512}$/.test(secret)
   const expiryTime = new Date(expire).getTime()
   const expiryValid = Number.isFinite(expiryTime) && expiryTime > Date.now()
 
