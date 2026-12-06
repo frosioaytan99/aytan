@@ -57,6 +57,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   try {
     if(req.method==='GET'){
+      if(typeof req.query.photo_url==='string'){
+        const rows=await list(config,db,'photo_comments',[query('equal','photo_url',[req.query.photo_url]),query('orderAsc','created_at')],200)
+        const ids=[...new Set(rows.map(row=>row.author_id).filter(Boolean))]
+        const people=ids.length?await list(config,db,'profiles',[query('equal','id',ids)],100):[]
+        const map=new Map(people.filter(row=>row.id===uid||row.is_private!==true).map(row=>[row.id,profile(row)]))
+        return res.status(200).json({comments:rows.filter(row=>row.author_id===uid||map.has(row.author_id)).map(row=>({...row,profile:map.get(row.author_id)||null}))})
+      }
       const tab=req.query.tab==='following'?'following':'for-you'
       const [ownProfile,roleRows,newMembers,newForums,newGroups,friendRows,follows]=await Promise.all([
         list(config,db,'profiles',[query('equal','id',[uid])],1),
