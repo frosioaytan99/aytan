@@ -3,7 +3,6 @@ import { randomUUID } from 'crypto'
 import { appwriteServerRequest, getAppwriteDatabaseId, getAppwriteServerConfig, getAppwriteSessionCookieName, isSameOriginRequest } from '../../../lib/appwriteServer'
 
 type Row = Record<string, any>
-const TABLES = ['profiles','posts','post_likes','post_comments','forum_topics','communities','community_messages','friend_requests','profile_follows','reports','photo_comments','user_roles'] as const
 function cookie(req: NextApiRequest, name: string) {
   for (const part of (req.headers.cookie || '').split(';')) {
     const index = part.indexOf('=')
@@ -29,7 +28,7 @@ async function list(config: NonNullable<ReturnType<typeof getAppwriteServerConfi
 }
 async function create(config: NonNullable<ReturnType<typeof getAppwriteServerConfig>>, db: string, table: string, data: Row) {
   const id = randomUUID()
-  return appwriteServerRequest(config, `tablesdb/${encodeURIComponent(db)}/tables/${encodeURIComponent(table)}/rows`, { method:'POST', useApiKey:true, body:{rowId:id,data:{...data,id:data.id||id},permissions:[]} })
+  return appwriteServerRequest(config, `tablesdb/${encodeURIComponent(db)}/tables/${encodeURIComponent(table)}/rows`, { method:'POST', useApiKey:true, body:{rowId:id,data,permissions:[]} })
 }
 async function remove(config: NonNullable<ReturnType<typeof getAppwriteServerConfig>>, db: string, table: string, id: string) {
   return appwriteServerRequest(config, `tablesdb/${encodeURIComponent(db)}/tables/${encodeURIComponent(table)}/rows/${encodeURIComponent(id)}`, { method:'DELETE', useApiKey:true })
@@ -80,7 +79,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       ])
       const profileMap=new Map(profiles.filter(row=>row.id===uid||row.is_private!==true).map(row=>[row.id,profile(row)]))
       const visiblePosts=postRows.filter(row=>row.author_id===uid||profileMap.has(row.author_id))
-      const visibleIds=visiblePosts.map(row=>row.id)
       const decoratedPosts=visiblePosts.map(row=>({
         ...row,
         image_urls:parseImageUrls(row.image_urls),
