@@ -42,6 +42,7 @@ export default function App({ Component, pageProps }: AppProps) {
   const [unreadMessages, setUnreadMessages] = useState(0)
   const [menuOpen, setMenuOpen] = useState(false)
   const [signedIn, setSignedIn] = useState(false)
+  const [appwriteSignedIn, setAppwriteSignedIn] = useState(false)
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null)
   const [currentUserId, setCurrentUserId] = useState('')
   const [isAdmin, setIsAdmin] = useState(false)
@@ -51,7 +52,9 @@ export default function App({ Component, pageProps }: AppProps) {
   const [accountMenuOpen, setAccountMenuOpen] = useState(false)
   const router = useRouter()
   const memberPage = router.pathname !== '/' && router.pathname !== '/auth' && router.pathname !== '/404' && router.pathname !== '/guide' && router.pathname !== '/appwrite-access' && router.pathname !== '/appwrite-community' && router.pathname !== '/auth/verify'
-  const navItems = isAdmin ? [menuItems.find(item=>item[0]==='Administration')!, ...menuItems.filter(item=>item[0]!=='Administration')] : menuItems.filter(item=>item[0]!=='Administration')
+  const navItems: [string, string, string][] = appwriteSignedIn
+    ? [['Accueil','/appwrite-community#home','⌂'],['Amis','/appwrite-community#friends','♧'],['Messages','/appwrite-community#messages','✉']]
+    : isAdmin ? [menuItems.find(item=>item[0]==='Administration')!, ...menuItems.filter(item=>item[0]!=='Administration')] : menuItems.filter(item=>item[0]!=='Administration')
 
   useEffect(() => {
     if (!router.isReady) return
@@ -71,6 +74,7 @@ export default function App({ Component, pageProps }: AppProps) {
         const { data } = await supabase.auth.getSession()
         if (!active) return
         if (data.session) {
+          setAppwriteSignedIn(false)
           setAuthChecked(true)
           return
         }
@@ -82,6 +86,7 @@ export default function App({ Component, pageProps }: AppProps) {
         const result = await response.json().catch(() => null)
         if (!active) return
         if (response.ok && result?.authenticated) {
+          setAppwriteSignedIn(true)
           if (router.pathname !== '/appwrite-community') await router.replace('/appwrite-community')
           else setAuthChecked(true)
           return
@@ -89,7 +94,7 @@ export default function App({ Component, pageProps }: AppProps) {
       } catch {
         // Neither identity provider could confirm a session.
       }
-      if (active) redirectToLogin()
+      if (active) { setAppwriteSignedIn(false); redirectToLogin() }
     }
     void checkAuthentication()
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
@@ -329,7 +334,7 @@ export default function App({ Component, pageProps }: AppProps) {
       {guestName && <span className="guest-name-label">{guestName} · Consultation seule</span>}
       <button type="button" onClick={toggleTheme} aria-label="Changer le thème">{theme === 'dark' ? '☀️ Mode clair' : '🌙 Mode sombre'}</button>
     </div>
-    {memberPage && signedIn && <>
+    {memberPage && (signedIn || appwriteSignedIn) && <>
       <aside className="desktop-community-header" aria-label="Menu principal">
         <Link prefetch={false} href="/feed" className="desktop-brand" aria-label="Weshbien2, accueil"><WeshbienLogo /><span>weshbien2.</span></Link>
         <div className="desktop-menu-caption">MENU PRINCIPAL</div>
@@ -355,7 +360,7 @@ export default function App({ Component, pageProps }: AppProps) {
           {accountMenuOpen && <div role="menu" style={{position:'absolute',right:0,top:'calc(100% + 10px)',zIndex:1000,minWidth:180,padding:8,borderRadius:14,background:'var(--card,#fff)',border:'1px solid var(--border,#ddd)',boxShadow:'0 12px 32px #0002',display:'grid',gap:4}}>
             <Link prefetch={false} role="menuitem" href="/profile" onClick={() => setAccountMenuOpen(false)} style={{padding:'11px 12px',borderRadius:9,textDecoration:'none',color:'inherit'}}>👤 Profil</Link>
             <Link prefetch={false} role="menuitem" href="/settings" onClick={() => setAccountMenuOpen(false)} style={{padding:'11px 12px',borderRadius:9,textDecoration:'none',color:'inherit'}}>⚙️ Paramètres</Link>
-            <button role="menuitem" type="button" onClick={async () => { setAccountMenuOpen(false); await supabase.auth.signOut(); await router.replace('/auth') }} style={{padding:'11px 12px',border:0,borderRadius:9,textAlign:'left',background:'transparent',color:'inherit',cursor:'pointer'}}>↪ Déconnexion</button>
+            <button role="menuitem" type="button" onClick={async () => { setAccountMenuOpen(false); if (appwriteSignedIn) await fetch('/api/appwrite/session',{method:'DELETE',credentials:'same-origin'}); else await supabase.auth.signOut(); await router.replace('/auth') }} style={{padding:'11px 12px',border:0,borderRadius:9,textAlign:'left',background:'transparent',color:'inherit',cursor:'pointer'}}>↪ Déconnexion</button>
           </div>}
         </div>
       </header>
