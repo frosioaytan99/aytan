@@ -47,7 +47,7 @@ export default async function handler(req:NextApiRequest,res:NextApiResponse){
    const row=profiles[0];if(!row)return res.status(404).json({error:'profile_not_found'})
    const friend=friends.some(x=>(x.sender_id===uid&&x.recipient_id===target)||(x.sender_id===target&&x.recipient_id===uid))
    const blocked=blocks.some(x=>x.blocked_id===target),blockedOther=(await list(c,db,'blocks',[q('equal','blocker_id',[target]),q('equal','blocked_id',[uid])],1)).length>0
-   if(target!==uid&&(blocked||blockedOther||(row.is_private===true&&!friend)))return res.status(404).json({error:'profile_not_found'})
+   if(target!==uid&&(blockedOther||(row.is_private===true&&!friend&&!blocked)))return res.status(404).json({error:'profile_not_found'})
    const requests=target===uid?[]:await list(c,db,'friend_requests',[q('equal','sender_id',[uid]),q('equal','recipient_id',[target])],1).then(x=>x.length?x:list(c,db,'friend_requests',[q('equal','sender_id',[target]),q('equal','recipient_id',[uid])],1))
    const [badges,defs]=await Promise.all([list(c,db,'user_badges',[q('equal','user_id',[target])],100),list(c,db,'badges',[],100)])
    const badgeMap=new Map(defs.map(x=>[x.id,x])),p=view(row),postPhotos=posts.flatMap(x=>array(x.image_urls).length?array(x.image_urls):(x.image_url?[x.image_url]:[]))
@@ -60,7 +60,7 @@ export default async function handler(req:NextApiRequest,res:NextApiResponse){
    const username=String(b.username||'').trim().toLowerCase(),age=Number(b.age)
    if(!/^[a-z0-9_]{3,24}$/.test(username)||!Number.isInteger(age)||age<13||age>26)return res.status(400).json({error:'invalid_profile'})
    const data:Row={id:uid,username,display_name:String(b.display_name||'').trim().slice(0,50),bio:String(b.bio||'').trim().slice(0,300),interests:String(b.interests||'').trim().slice(0,180),avatar_url:typeof b.avatar_url==='string'?b.avatar_url:null,is_private:false,age,city:String(b.city||'').trim().slice(0,80),favorite_music:String(b.favorite_music||'').trim().slice(0,120),hobbies:String(b.hobbies||'').trim().slice(0,180),gender:String(b.gender||'').slice(0,40),gallery_urls:JSON.stringify(array(b.gallery_urls)),created_at:now}
-   const old=await appwriteServerRequest(c,`tablesdb/${encodeURIComponent(db)}/tables/profiles/rows/${encodeURIComponent(uid)}`,{useApiKey:true}),saved=old.ok?await patch(c,db,'profiles',uid,data):await create(c,db,'profiles',data,uid)
+   const old=await appwriteServerRequest(c,`tablesdb/${encodeURIComponent(db)}/tables/profiles/rows/${encodeURIComponent(uid)}`,{useApiKey:true});if(old.ok)delete data.created_at;const saved=old.ok?await patch(c,db,'profiles',uid,data):await create(c,db,'profiles',data,uid)
    return saved.ok?res.status(200).json({ok:true,profile:view(data)}):res.status(503).json({error:'profile_save_failed'})
   }
   if(!target||target===uid||!/^[A-Za-z0-9._-]{1,64}$/.test(target))return res.status(400).json({error:'invalid_target'})
@@ -75,7 +75,7 @@ export default async function handler(req:NextApiRequest,res:NextApiResponse){
    const r=await create(c,db,'profile_views',{id:randomUUID(),profile_id:target,viewer_id:uid,viewed_on:now,created_at:now});return r.ok?res.status(201).json({ok:true}):res.status(503).json({error:'view_failed'})
   }
   if(action==='friend_request'){
-   const old=await list(c,db,'friend_requests',[q('equal','sender_id',[uid]),q('equal','recipient_id',[target])],1);if(old.length)return res.status(409).json({error:'request_exists'})
+   const [old,outgoing]=await Promise.all([list(c,db,'friend_requests',[q('equal','sender_id',[uid]),q('equal','recipient_id',[target])],1),list(c,db,'friend_requests',[q('equal','sender_id',[target]),q('equal','recipient_id',[uid])],1)]);if(old.length||outgoing.length)return res.status(409).json({error:'request_exists'})
    const r=await create(c,db,'friend_requests',{id:randomUUID(),sender_id:uid,recipient_id:target,status:'pending',created_at:now,updated_at:now});return r.ok?res.status(201).json({ok:true}):res.status(503).json({error:'friend_request_failed'})
   }
   if(action==='friend_answer'){
@@ -90,6 +90,7 @@ export default async function handler(req:NextApiRequest,res:NextApiResponse){
   }
   if(action==='block'){
    if(myBlocks.length){const r=await del(c,db,'blocks',myBlocks[0].$id||myBlocks[0].id);return r.ok?res.status(200).json({blocked:false}):res.status(503).json({error:'block_failed'})}
+   const accepted=await list(c,db,'friend_requests',[q('equal','status',['accepted'])],500);const relation=accepted.find(x=>(x.sender_id===uid&&x.recipient_id===target)||(x.sender_id===target&&x.recipient_id===uid));if(relation)await del(c,db,'friend_requests',relation.$id||relation.id)
    const r=await create(c,db,'blocks',{blocker_id:uid,blocked_id:target,created_at:now});return r.ok?res.status(201).json({blocked:true}):res.status(503).json({error:'block_failed'})
   }
   if(action==='like'||action==='follow'){
