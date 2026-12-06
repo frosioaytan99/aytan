@@ -84,13 +84,10 @@ export default function AppwriteCommunityPage() {
       <section className="feed-column">
         {loading ? <section className="card appwrite-state-card"><div className="appwrite-loader"/>Chargement de ton espace…</section> : !data ? <section className="card appwrite-state-card"><div className="appwrite-state-icon">!</div><h1>Ton espace est momentanément indisponible</h1><p>{error||'Impossible de charger ton compte.'}</p><button className="appwrite-action" onClick={()=>{setLoading(true);void load()}}>Réessayer</button></section> : <>
           <section className="home-discovery">
-            <div className="appwrite-welcome-copy">
-              <span className="home-kicker">✧ BIENVENUE SUR WESHBien2</span>
-              <h1>Heureux de te retrouver, <span>{data.profile.display_name||data.profile.username||'toi'}</span> !</h1>
-              <p>Retrouve tes amis et reprends tes conversations là où tu les as laissées.</p>
-              <a href="#friends" className="appwrite-welcome-button">Voir mes amis <span>→</span></a>
-            </div>
-            <div className="home-welcome-decoration" aria-hidden="true">✦</div>
+            <span className="home-kicker">✧ BIENVENUE SUR WESHBien2</span>
+            <h1>Heureux de te retrouver, <span>{data.profile.display_name||data.profile.username||'toi'}</span> !</h1>
+            <p className="home-muted">Retrouve tes amis et reprends tes conversations là où tu les as laissées.</p>
+            <a href="#friends" className="primary-link">Voir mes amis →</a>
           </section>
 
           {typeof router.query.auth0 === 'string' && <p role="status" className={router.query.auth0 === 'linked' ? 'appwrite-pending-note' : 'appwrite-error'}>{router.query.auth0 === 'linked' ? 'Ton compte Auth0 est maintenant relié à ton compte Weshbien2.' : router.query.auth0 === 'email_mismatch' ? "L'adresse e-mail Auth0 doit être identique à celle de ton compte Appwrite." : router.query.auth0 === 'link_expired' ? 'La demande de liaison a expiré. Recommence.' : 'La liaison Auth0 a échoué. Vérifie ton adresse e-mail et réessaie.'}</p>}
@@ -132,9 +129,14 @@ export default function AppwriteCommunityPage() {
       </section>
 
       <aside className="right-card">
-        <b>Bienvenue sur Weshbien2 !</b>
-        <p>Retrouve tes amis et tes conversations dans ton espace habituel. Prends le temps de faire connaissance et ne partage jamais tes mots de passe ni tes informations privées.</p>
-        <a href="#friends">Voir mes amis →</a>
+        <b>Ton compte</b>
+        <p>Ta connexion de secours est active. Tes amis et tes messages texte sont disponibles ici.</p>
+        <div className="appwrite-online"><i/> Connecté avec Appwrite</div>
+        <form action="/api/appwrite/auth0-link-start" method="POST" className="appwrite-auth0-link">
+          <button className="appwrite-action" type="submit">Relier mon compte Auth0</button>
+          <small>Utilise la même adresse e-mail vérifiée que sur ton compte Appwrite.</small>
+        </form>
+        <button className="appwrite-right-logout" type="button" onClick={logout} disabled={!!busy}>↪ Se déconnecter</button>
       </aside>
     </div>
   </main>
