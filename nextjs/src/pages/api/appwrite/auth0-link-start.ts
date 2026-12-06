@@ -5,7 +5,7 @@ import {
   getAppwriteServerConfig,
   getAppwriteSessionCookieName,
   isSameOriginRequest,
-} from '../../../../lib/appwriteServer'
+} from '../../../lib/appwriteServer'
 
 const LINK_COOKIE = 'weshbien2_auth0_link'
 const TEN_MINUTES = 10 * 60
