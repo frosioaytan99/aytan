@@ -4,10 +4,11 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "node --check scripts/migration-preflight.mjs && next build",
     "start": "next start",
     "lint": "eslint .",
-    "test": "node --test src/lib/*.test.cjs"
+    "test": "node --test src/lib/*.test.cjs",
+    "migration:preflight": "node scripts/migration-preflight.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.0.0",
