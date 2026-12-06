@@ -1,6 +1,6 @@
 import { supabase } from './supabaseClient'
 
-export async function moderateForumContent(content: string): Promise<{ allowed: boolean; message?: string }> {
+export async function moderateForumContent(content: string): Promise<{ allowed: boolean; message?: string; moderationToken?: string }> {
   const cleanContent = content.trim()
   if (!cleanContent) return { allowed: false, message: 'Écris un texte avant de publier.' }
 
@@ -23,7 +23,7 @@ export async function moderateForumContent(content: string): Promise<{ allowed: 
           : response.status === 429 ? 'Tu publies trop rapidement. Attends un peu avant de réessayer.'
           : 'La vérification automatique a échoué. Ton texte n’a pas été publié ; réessaie.',
       }
-      return { allowed: result.allowed === true, message: result.message || (result.allowed === true ? undefined : 'Ce texte ne peut pas être publié.') }
+      return { allowed: result.allowed === true, message: result.message || (result.allowed === true ? undefined : 'Ce texte ne peut pas être publié.'), moderationToken: typeof result.moderationToken === 'string' ? result.moderationToken : undefined }
     }
   } catch {
     // If Appwrite is not the active session provider, continue with Supabase.
