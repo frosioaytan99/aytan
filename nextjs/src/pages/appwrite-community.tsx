@@ -71,42 +71,26 @@ export default function AppwriteCommunityPage() {
   }
   const personFor = (id:string) => friends.find(f=>f.sender_id===id||f.recipient_id===id)?.person || data?.friends.find(f=>f.sender_id===id||f.recipient_id===id)?.person
 
-  return <main className="app-shell appwrite-space">
-    <header className="app-header appwrite-topbar">
-      <Link href="/" className="brand"><span className="brand-mark">w</span><span>weshbien2<span>.</span></span></Link>
-      <nav aria-label="Navigation de l’espace membre">
-        <a className="active" href="#home">Mon espace</a>
-        <a href="#friends">Amis</a>
-        <a href="#messages">Messages</a>
-      </nav>
-      <button className="appwrite-logout" type="button" onClick={logout} disabled={busy==='logout'}>{busy==='logout'?'Déconnexion…':'Déconnexion'}</button>
-    </header>
-
-    <div className="app-layout appwrite-layout" id="home">
-      <aside className="side-card appwrite-sidebar">
-        <div className="appwrite-profile-mini">
-          <div className="appwrite-avatar">{(data?.profile.display_name||data?.profile.username||'W').slice(0,1).toUpperCase()}</div>
-          <div><strong>{data?.profile.display_name||data?.profile.username||'Mon profil'}</strong><small>@{data?.profile.username||'membre'}</small></div>
-        </div>
-        <div className="appwrite-menu-label">TON ESPACE</div>
-        <a className="appwrite-menu-active" href="#home"><span>⌂</span> Vue d’ensemble</a>
-        <a href="#requests"><span>♧</span> Demandes d’amis <b>{incoming.length}</b></a>
-        <a href="#friends"><span>♡</span> Mes amis <b>{friends.length}</b></a>
-        <a href="#messages"><span>✉</span> Messages <b>{data?.messages.filter(m=>m.recipient===data.user.id&&!m.is_read).length||0}</b></a>
-        <div className="appwrite-sidebar-note"><span>✦</span><p>Un espace pour faire connaissance, partager et discuter en toute simplicité.</p></div>
-        <button type="button" className="appwrite-side-logout" onClick={logout} disabled={!!busy}>↪ Déconnexion</button>
+  return <main className="app-shell">
+    <div className="app-layout" id="home">
+      <aside className="side-card">
+        <b>Ton espace</b>
+        <a href="#home">🏠 Vue d’ensemble</a>
+        <a href="#requests">♧ Demandes d’amis</a>
+        <a href="#friends">♡ Mes amis</a>
+        <a href="#messages">✉️ Messages</a>
       </aside>
 
-      <section className="feed-column appwrite-main-column">
+      <section className="feed-column">
         {loading ? <section className="card appwrite-state-card"><div className="appwrite-loader"/>Chargement de ton espace…</section> : !data ? <section className="card appwrite-state-card"><div className="appwrite-state-icon">!</div><h1>Ton espace est momentanément indisponible</h1><p>{error||'Impossible de charger ton compte.'}</p><button className="appwrite-action" onClick={()=>{setLoading(true);void load()}}>Réessayer</button></section> : <>
-          <section className="appwrite-welcome">
+          <section className="home-discovery">
             <div className="appwrite-welcome-copy">
-              <span className="appwrite-kicker">BIENVENUE SUR WESHBien2</span>
+              <span className="home-kicker">✧ BIENVENUE SUR WESHBien2</span>
               <h1>Heureux de te retrouver, <span>{data.profile.display_name||data.profile.username||'toi'}</span> !</h1>
               <p>Retrouve tes amis et reprends tes conversations là où tu les as laissées.</p>
               <a href="#friends" className="appwrite-welcome-button">Voir mes amis <span>→</span></a>
             </div>
-            <div className="appwrite-welcome-art" aria-hidden="true"><span className="appwrite-orbit orbit-a"/><span className="appwrite-orbit orbit-b"/><span className="appwrite-welcome-heart">♡</span><span className="appwrite-sparkle sparkle-a">✦</span><span className="appwrite-sparkle sparkle-b">✧</span></div>
+            <div className="home-welcome-decoration" aria-hidden="true">✦</div>
           </section>
 
           {typeof router.query.auth0 === 'string' && <p role="status" className={router.query.auth0 === 'linked' ? 'appwrite-pending-note' : 'appwrite-error'}>{router.query.auth0 === 'linked' ? 'Ton compte Auth0 est maintenant relié à ton compte Weshbien2.' : router.query.auth0 === 'email_mismatch' ? "L'adresse e-mail Auth0 doit être identique à celle de ton compte Appwrite." : router.query.auth0 === 'link_expired' ? 'La demande de liaison a expiré. Recommence.' : 'La liaison Auth0 a échoué. Vérifie ton adresse e-mail et réessaie.'}</p>}
@@ -147,11 +131,10 @@ export default function AppwriteCommunityPage() {
         </>}
       </section>
 
-      <aside className="right-card appwrite-right-column">
-        <div className="appwrite-right-heading"><span className="appwrite-kicker">TON COMPTE</span><h3>Tout est prêt.</h3><p>Ta connexion est active et ton espace membre est accessible.</p><div className="appwrite-online"><i/> Connecté avec Appwrite</div><form action="/api/appwrite/auth0-link-start" method="POST" className="appwrite-auth0-link"><button className="appwrite-action" type="submit">Relier mon compte Auth0</button><small>Tu dois utiliser la même adresse e-mail vérifiée que sur ton compte Appwrite.</small></form></div>
-        <div className="appwrite-right-tip"><span>✦</span><strong>Le petit conseil</strong><p>Complète ton cercle en ajoutant des personnes avec qui tu as envie d’échanger.</p><a href="#friends">Ajouter un ami →</a></div>
-        <div className="appwrite-right-security"><span>♢</span><div><strong>Un espace respectueux</strong><p>Prends le temps de faire connaissance et respecte les autres membres.</p></div></div>
-        <button className="appwrite-right-logout" type="button" onClick={logout} disabled={!!busy}>↪ Se déconnecter</button>
+      <aside className="right-card">
+        <b>Bienvenue sur Weshbien2 !</b>
+        <p>Retrouve tes amis et tes conversations dans ton espace habituel. Prends le temps de faire connaissance et ne partage jamais tes mots de passe ni tes informations privées.</p>
+        <a href="#friends">Voir mes amis →</a>
       </aside>
     </div>
   </main>
