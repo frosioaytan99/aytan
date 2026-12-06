@@ -179,8 +179,10 @@ export default function AuthPage() {
                 setMessage('Appwrite répond HTTP ' + upstreamStatus + (upstreamType ? ' · ' + upstreamType : '') + (upstreamMessage ? ' : ' + upstreamMessage : ''))
               } else if (networkCode || upstreamMessage) {
                 setMessage('Échec de connexion à Appwrite' + (networkCode ? ' (' + networkCode + ')' : '') + (upstreamMessage ? ' : ' + upstreamMessage : ''))
+              } else if (typeof fallback?.error === 'string' && /^[a-z0-9_]{2,80}$/i.test(fallback.error)) {
+                setMessage('Erreur du secours Appwrite : ' + fallback.error + ' (HTTP ' + fallbackResponse.status + ').')
               } else {
-                setMessage("La connexion de secours ne répond pas pour le moment. Réessaie dans quelques instants.")
+                setMessage('Le secours Appwrite a répondu HTTP ' + fallbackResponse.status + ', sans diagnostic exploitable.')
               }
             }
           } catch {
