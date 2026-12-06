@@ -88,6 +88,7 @@ export default function App({ Component, pageProps }: AppProps) {
         if (!active) return
         if (response.ok && result?.authenticated) {
           setAppwriteSignedIn(true)
+          setCurrentUserId(typeof result.user?.id === 'string' ? result.user.id : '')
           // Conserver l'utilisateur Appwrite sur les pages membres habituelles.
           if (router.pathname === '/appwrite-community') await router.replace('/feed')
           else setAuthChecked(true)
