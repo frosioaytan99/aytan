@@ -132,7 +132,7 @@ export default function FeedPage(){
   if(!moderation.allowed){setStatus(moderation.message||'Ce commentaire ne peut pas être publié.');return}
   setPhotoCommentBusy(true)
   if(appwriteMode){
-   const response=await fetch('/api/appwrite/feed',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'photo_comment',photo_url:selectedPhoto.url,owner_id:selectedPhoto.post.author_id,body:text})})
+   const response=await fetch('/api/appwrite/feed',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'photo_comment',photo_url:selectedPhoto.url,owner_id:selectedPhoto.post.author_id,body:text,moderation_token:moderation.moderationToken})})
    setPhotoCommentBusy(false)
    if(!response.ok){setStatus('Commentaire impossible : Appwrite n’a pas pu l’enregistrer.');return}
    setPhotoDraft('');await openFeedPhoto(selectedPhoto.url,selectedPhoto.post);return
@@ -190,7 +190,7 @@ export default function FeedPage(){
   e.preventDefault();const text=(commentDrafts[postId]||'').trim();if(!text||!userId)return
   const moderation=await moderateForumContent(text);if(!moderation.allowed){setStatus(moderation.message||'Ce commentaire ne peut pas être publié.');return}
   if(appwriteMode){
-   const response=await fetch('/api/appwrite/feed',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'comment',post_id:postId,body:text})})
+   const response=await fetch('/api/appwrite/feed',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'comment',post_id:postId,body:text,moderation_token:moderation.moderationToken})})
    if(!response.ok){setStatus('Commentaire impossible : '+(response.status===403?'modération requise':'Appwrite est indisponible.'));return}
    setCommentDrafts(v=>({...v,[postId]:''}));await load();return
   }
