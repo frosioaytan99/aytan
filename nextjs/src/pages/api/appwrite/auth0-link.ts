@@ -72,7 +72,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (linkedSub && linkedSub !== identity.sub) return redirectError(res, 'already_linked')
 
   const updated = await appwriteServerRequest(config, 'users/' + encodeURIComponent(state.userId) + '/prefs', {
-    method: 'PUT',
+    method: 'PATCH',
     useApiKey: true,
     body: { prefs: { ...prefs, weshbien2_auth0_sub: identity.sub } },
   })
