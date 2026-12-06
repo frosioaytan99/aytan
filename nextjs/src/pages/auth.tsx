@@ -10,6 +10,7 @@ export default function AuthPage() {
   const router = useRouter()
   const [mode, setMode] = useState<Mode>('login')
   const [email, setEmail] = useState('')
+  const [noEmailMode, setNoEmailMode] = useState(false)
   const [username, setUsername] = useState('')
   const [age, setAge] = useState('')
   const [password, setPassword] = useState('')
@@ -66,6 +67,25 @@ export default function AuthPage() {
     setLoading(true)
     setMessage('')
     const cleanEmail = email.trim().toLowerCase()
+    if (noEmailMode && mode !== 'forgot') {
+      const cleanUsername = username.trim().replace(/^@+/, '').toLowerCase()
+      if (!/^[a-z0-9_]{3,20}$/.test(cleanUsername)) { setMessage('Indique un pseudo valide (3 à 20 caractères : lettres, chiffres et _).'); setLoading(false); return }
+      if (mode === 'signup') {
+        const parsedAge = Number(age)
+        if (!Number.isInteger(parsedAge) || parsedAge < 13 || parsedAge > 26) { setMessage('Indique ton âge (de 13 à 26 ans).'); setLoading(false); return }
+        const response = await fetch('/api/appwrite/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: cleanUsername, password, age: parsedAge }) })
+        const result = await response.json().catch(() => null)
+        if (response.ok && result?.authenticated) { await router.replace('/appwrite-community'); setLoading(false); return }
+        setMessage(response.status === 409 ? 'Ce pseudo est déjà utilisé. Choisis-en un autre.' : 'Impossible de créer le compte sans e-mail. Réessaie dans quelques instants.')
+      } else {
+        const response = await fetch('/api/appwrite/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ identifier: cleanUsername, password }) })
+        const result = await response.json().catch(() => null)
+        if (response.ok && result?.authenticated) { await router.replace('/appwrite-community'); setLoading(false); return }
+        setMessage(response.status === 401 ? 'Pseudo ou mot de passe incorrect.' : 'La connexion sans e-mail est momentanément indisponible.')
+      }
+      setLoading(false)
+      return
+    }
     const cleanUsername = username.trim().replace(/^@+/, '').toLowerCase()
 
     if (mode === 'forgot') {
@@ -237,11 +257,12 @@ export default function AuthPage() {
       <section className="auth-card">
         <Link href="/" className="brand"><span className="brand-mark">w</span><span>weshbien2<span className="brand-dot">.</span></span></Link>
         <h1>{mode === 'login' ? 'Content de te revoir !' : mode === 'signup' ? 'Bienvenue sur weshbien2 !' : 'Récupérer mon compte'}</h1>
-        <p>{mode === 'login' ? 'Connecte-toi avec ton adresse e-mail et ton mot de passe.' : mode === 'signup' ? 'Crée ton compte personnel avec une adresse e-mail et un mot de passe.' : 'Indique l’adresse e-mail de ton compte. Nous t’enverrons un lien pour choisir un nouveau mot de passe.'}</p>
+        <p>{mode === 'login' ? (noEmailMode ? 'Connecte-toi avec ton pseudo et ton mot de passe.' : 'Connecte-toi avec ton adresse e-mail et ton mot de passe.') : mode === 'signup' ? (noEmailMode ? 'Crée ton compte avec un pseudo et un mot de passe, sans adresse e-mail.' : 'Crée ton compte personnel avec une adresse e-mail et un mot de passe.') : 'Indique l’adresse e-mail de ton compte. Nous t’enverrons un lien pour choisir un nouveau mot de passe.'}</p>
         {mode !== 'forgot' && <div className="auth-tabs" role="tablist" aria-label="Connexion ou inscription">
           <button type="button" className={mode === 'login' ? 'auth-tab active' : 'auth-tab'} onClick={() => { setMode('login'); setMessage('') }}>Connexion</button>
           <button type="button" className={mode === 'signup' ? 'auth-tab active' : 'auth-tab'} onClick={() => { setMode('signup'); setMessage('') }}>Inscription</button>
         </div>}
+        {mode !== 'forgot' && <button type="button" className="auth-guest-button" onClick={() => { setNoEmailMode(!noEmailMode); setMessage('') }}>{noEmailMode ? 'Utiliser une adresse e-mail' : 'Continuer sans adresse e-mail'}</button>}
         <form onSubmit={submit}>
           {mode === 'signup' && <>
             <label className="auth-label" htmlFor="auth-username">Nom d'utilisateur</label>
@@ -249,16 +270,16 @@ export default function AuthPage() {
             <small className="auth-help">Ton identifiant unique, affiché avec @. Lettres, chiffres et _ uniquement.</small>
           </>}
           {mode === 'signup' && <><label className="auth-label" htmlFor="auth-age">Ton âge (obligatoire)</label><input id="auth-age" type="number" required min={13} max={26} value={age} onChange={e=>setAge(e.target.value)} placeholder="Ton âge"/><small className="auth-help">Ton âge sera visible sur ton profil public.</small></>}
-          <label className="auth-label" htmlFor="auth-email">Adresse e-mail</label>
-          <input id="auth-email" type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="Ton adresse e-mail" autoComplete="email" />
+          {noEmailMode && mode === 'login' && <><label className="auth-label" htmlFor="auth-username-login">Pseudo</label><input id="auth-username-login" type="text" required minLength={3} maxLength={20} pattern="[A-Za-z0-9_]{3,20}" value={username} onChange={e => setUsername(e.target.value)} placeholder="Ton pseudo" autoComplete="username" /></>}
+          {!noEmailMode && <><label className="auth-label" htmlFor="auth-email">Adresse e-mail</label><input id="auth-email" type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="Ton adresse e-mail" autoComplete="email" /></>}
           {mode !== 'forgot' && <>
             <label className="auth-label" htmlFor="auth-password">Mot de passe</label>
             <input id="auth-password" type="password" required minLength={8} value={password} onChange={e => setPassword(e.target.value)} placeholder="8 caractères minimum" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} />
           </>}
           <button type="submit" disabled={loading}>{loading ? 'Patiente…' : mode === 'login' ? 'Me connecter →' : mode === 'signup' ? 'Créer mon compte →' : 'Envoyer le lien →'}</button>
         </form>
-        {mode === 'login' && <button type="button" className="auth-guest-button" onClick={signInWithGoogle} disabled={googleLoading || loading || guestLoading}>{googleLoading ? 'Redirection vers Google…' : 'Continuer avec Google'}</button>}
-        {mode === 'login' && <p><button type="button" className="auth-link-button" onClick={() => { setMode('forgot'); setMessage('') }}>Mot de passe oublié ?</button></p>}
+        {mode === 'login' && !noEmailMode && <button type="button" className="auth-guest-button" onClick={signInWithGoogle} disabled={googleLoading || loading || guestLoading}>{googleLoading ? 'Redirection vers Google…' : 'Continuer avec Google'}</button>}
+        {mode === 'login' && !noEmailMode && <p><button type="button" className="auth-link-button" onClick={() => { setMode('forgot'); setMessage('') }}>Mot de passe oublié ?</button></p>}
         {mode === 'forgot' && <p><button type="button" className="auth-link-button" onClick={() => { setMode('login'); setMessage('') }}>← Retour à la connexion</button></p>}
         {message && <p className="auth-message" role="status">{message}</p>}
         {mode === 'login' && <button type="button" className="auth-guest-button" onClick={continueAsGuest} disabled={guestLoading || loading}>{guestLoading ? 'Préparation…' : '👀 Continuer en invité'}</button>}

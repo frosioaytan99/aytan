@@ -4,7 +4,7 @@ import { useRouter } from 'next/router'
 import { supabase } from '../lib/supabaseClient'
 import MemberAvatar from '../components/MemberAvatar'
 
-type Message = { id:string; sender:string; recipient:string; subject:string|null; body:string|null; created_at:string; is_read?:boolean; attachment_type?:'image'|'audio'|null }
+type Message = { id:string; sender:string; recipient:string; subject:string|null; body:string|null; created_at:string; is_read?:boolean; attachment_type?:'image'|'audio'|null; person?:Profile|null }
 type FriendInvite = { id:string; sender_id:string; recipient_id:string; status:string; profile?:{display_name:string|null;username:string|null;avatar_url?:string|null} }
 type Profile = { id:string; display_name:string|null; username:string|null; avatar_url?:string|null }
 type Conversation = { person:Profile; latest:Message; unread:number; count:number }
@@ -24,6 +24,7 @@ export default function InboxPage() {
  const [error,setError]=useState('')
  const [inviteBusy,setInviteBusy]=useState('')
  const [conversationSearch,setConversationSearch]=useState('')
+ const [appwriteMode,setAppwriteMode]=useState(false)
 
  async function loadInvites(uid:string) {
   const {data}=await supabase.from('friend_requests').select('id,sender_id,recipient_id,status').eq('recipient_id',uid).eq('status','pending').order('created_at',{ascending:false})
@@ -45,6 +46,23 @@ export default function InboxPage() {
   let active=true
   let channel:ReturnType<typeof supabase.channel>|null=null
   async function start(){
+   const sessionResponse=await fetch('/api/appwrite/session',{credentials:'same-origin',cache:'no-store'})
+   const session=await sessionResponse.json().catch(()=>({}))
+   if(!active)return
+   if(sessionResponse.ok&&session?.authenticated&&typeof session.user?.id==='string'){
+    setAppwriteMode(true);setUserId(session.user.id);setEmail(session.user.email||'')
+    const response=await fetch('/api/appwrite/community',{credentials:'same-origin',cache:'no-store'})
+    const payload=await response.json().catch(()=>({}))
+    if(!active)return
+    if(!response.ok){setError('Impossible de charger les messages Appwrite.');setLoading(false);return}
+    const rows=(Array.isArray(payload.messages)?payload.messages:[]) as Message[]
+    const friends=(Array.isArray(payload.friends)?payload.friends:[]) as any[]
+    setMessages(rows)
+    setProfiles(rows.map(m=>m.person).filter(Boolean) as Profile[])
+    setInvites(friends.filter(f=>f.status==='pending'&&f.recipient_id===session.user.id).map(f=>({id:f.id,sender_id:f.sender_id,recipient_id:f.recipient_id,status:f.status,profile:f.person})))
+    setLoading(false);return
+   }
+   setAppwriteMode(false)
    const {data:{user},error:userError}=await supabase.auth.getUser()
    if(!active)return
    if(userError||!user){await router.replace('/auth');return}
@@ -55,17 +73,11 @@ export default function InboxPage() {
    channel=supabase.channel('inbox-live-'+user.id)
     .on('postgres_changes',{event:'*',schema:'public',table:'messages'},async payload=>{
       const row:any=payload.new||payload.old
-      if(row?.sender===user.id||row?.recipient===user.id){
-       
-       if(active)await loadMessages(user.id)
-      }
+      if(row?.sender===user.id||row?.recipient===user.id){if(active)await loadMessages(user.id)}
     })
     .on('postgres_changes',{event:'*',schema:'public',table:'friend_requests'},async payload=>{
       const row:any=payload.new||payload.old
-      if(row?.recipient_id===user.id){
-       
-       if(active)await loadInvites(user.id)
-      }
+      if(row?.recipient_id===user.id){if(active)await loadInvites(user.id)}
     }).subscribe()
   }
   start()
@@ -89,12 +101,18 @@ export default function InboxPage() {
 
  async function answerInvite(invite:FriendInvite,answer:'accepted'|'declined'){
   if(inviteBusy)return;setInviteBusy(invite.id)
-  const {error}=await supabase.from('friend_requests').update({status:answer,updated_at:new Date().toISOString()}).eq('id',invite.id).eq('status','pending')
-  if(error)setError('Impossible de traiter cette demande.')
-  else {setInvites(v=>v.filter(x=>x.id!==invite.id));notify(answer==='accepted'?'Demande d’ami acceptée':'Demande refusée')}
+  if(appwriteMode){
+   const response=await fetch('/api/appwrite/community',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'answer_friend',request_id:invite.id,answer})})
+   if(!response.ok)setError('Impossible de traiter cette demande.')
+   else {setInvites(v=>v.filter(x=>x.id!==invite.id));notify(answer==='accepted'?'Demande d’ami acceptée':'Demande refusée')}
+  }else{
+   const {error}=await supabase.from('friend_requests').update({status:answer,updated_at:new Date().toISOString()}).eq('id',invite.id).eq('status','pending')
+   if(error)setError('Impossible de traiter cette demande.')
+   else {setInvites(v=>v.filter(x=>x.id!==invite.id));notify(answer==='accepted'?'Demande d’ami acceptée':'Demande refusée')}
+  }
   setInviteBusy('')
  }
- async function logout(){await supabase.auth.signOut();await router.push('/')}
+ async function logout(){if(appwriteMode)await fetch('/api/appwrite/session',{method:'DELETE',credentials:'same-origin'});else await supabase.auth.signOut();await router.push('/')}
  return <main className="member-shell">
   <header className="member-topbar"><Link href="/" className="brand"><span className="brand-mark">w</span><span>weshbien2<span className="brand-dot">.</span></span></Link><nav className="member-nav"><Link href="/feed">Fil</Link><Link href="/explore">Découvrir</Link><Link href="/forums">Forums</Link><Link href="/inbox" className="member-nav-active">Messages</Link><button onClick={logout}>Déconnexion</button></nav></header>
   <div className="member-content">

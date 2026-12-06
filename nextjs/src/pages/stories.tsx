@@ -5,6 +5,7 @@ import MemberAvatar from '../components/MemberAvatar'
 import CommunityImage from '../components/CommunityImage'
 import { isAllowedCommunityImage, PRIVATE_MEDIA_PREFIX } from '../lib/communityMedia'
 import { uploadModeratedCommunityImage } from '../lib/uploadModeratedCommunityImage'
+import { moderateForumContent } from '../lib/moderateForumContent'
 
 type Story = { id:string; user_id:string; media_url:string; caption:string; created_at:string; expires_at:string; profile?:any }
 type MemberStatus = {id:string;user_id:string;mood:string;body:string;created_at:string;expires_at:string;profile?:any}
@@ -23,8 +24,12 @@ export default function StoriesPage(){
  const [busy,setBusy]=useState(false)
  const [status,setStatus]=useState('')
  const [active,setActive]=useState<Story|null>(null)
+ const [appwriteMode,setAppwriteMode]=useState(false)
 
  async function load(){
+  const appwriteSession=await fetch('/api/appwrite/session',{cache:'no-store'});const appwriteAuth=await appwriteSession.json().catch(()=>({}))
+  if(appwriteSession.ok&&appwriteAuth.authenticated&&appwriteAuth.user?.id){setAppwriteMode(true);setUserId(String(appwriteAuth.user.id));const response=await fetch('/api/appwrite/stories',{cache:'no-store'});const payload=await response.json().catch(()=>({}));if(!response.ok){setStatus('Impossible de charger les stories Appwrite.');return}setStories((payload.stories||[]) as Story[]);setMemberStatuses((payload.statuses||[]) as MemberStatus[]);return}
+  setAppwriteMode(false)
   const {data:{user}}=await supabase.auth.getUser()
   if(!user){window.location.href='/auth';return}
   setUserId(user.id)
@@ -43,11 +48,12 @@ export default function StoriesPage(){
  },[preview])
   function spotifyStatusEmbed(value:string){const match=value.match(/https?:[/][/](?:open[.])?spotify[.]com[/](track|album|playlist)[/]([A-Za-z0-9]+)/i);return match?{url:`https://open.spotify.com/embed/${match[1]}/${match[2]}`,link:`https://open.spotify.com/${match[1]}/${match[2]}`}:null}
   function statusParts(value:string){const marker='|SPOTIFY|';const index=value.indexOf(marker);return index<0?{body:value,music:null}:{body:value.slice(0,index),music:spotifyStatusEmbed(value.slice(index+marker.length).trim())}}
- async function publishStatus(e:any){e.preventDefault();if(!userId||(!statusText.trim()&&!statusMusic.trim())||statusBusy)return;const music=statusMusic.trim();if(music&&!spotifyStatusEmbed(music)){setStatus('Ajoute un lien Spotify valide vers un titre, un album ou une playlist.');return}setStatusBusy(true);const body=[statusText.trim().slice(0,240),music?'|SPOTIFY|'+music:''].filter(Boolean).join(' ');const {error}=await supabase.from('member_statuses').insert({user_id:userId,mood,body});setStatusBusy(false);if(error){setStatus('Impossible de publier ton statut : '+error.message);return}setStatusText('');setStatusMusic('');setStatus('Ton humeur est publiée pour 24 heures !');await load()}
- async function deleteStatus(id:string){const {error}=await supabase.from('member_statuses').delete().eq('id',id).eq('user_id',userId);if(error){setStatus('Impossible de supprimer le statut : '+error.message);return}setMemberStatuses(current=>current.filter(item=>item.id!==id))}
+ async function publishStatus(e:any){e.preventDefault();if(!userId||(!statusText.trim()&&!statusMusic.trim())||statusBusy)return;const music=statusMusic.trim();if(music&&!spotifyStatusEmbed(music)){setStatus('Ajoute un lien Spotify valide vers un titre, un album ou une playlist.');return}setStatusBusy(true);const body=[statusText.trim().slice(0,240),music?'|SPOTIFY|'+music:''].filter(Boolean).join(' ');if(appwriteMode){const moderation=await moderateForumContent(body);if(!moderation.allowed||!moderation.moderationToken){setStatusBusy(false);setStatus(moderation.message||'La modération est indisponible.');return}const response=await fetch('/api/appwrite/stories',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'publish_status',mood,body,moderation_token:moderation.moderationToken})});setStatusBusy(false);if(!response.ok){setStatus('Impossible de publier ton statut Appwrite.');return}setStatusText('');setStatusMusic('');setStatus('Ton humeur est publiée pour 24 heures !');await load();return}const {error}=await supabase.from('member_statuses').insert({user_id:userId,mood,body});setStatusBusy(false);if(error){setStatus('Impossible de publier ton statut : '+error.message);return}setStatusText('');setStatusMusic('');setStatus('Ton humeur est publiée pour 24 heures !');await load()}
+ async function deleteStatus(id:string){if(appwriteMode){const response=await fetch('/api/appwrite/stories',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete_status',id})});if(!response.ok){setStatus('Impossible de supprimer le statut.');return}setMemberStatuses(current=>current.filter(item=>item.id!==id));return}const {error}=await supabase.from('member_statuses').delete().eq('id',id).eq('user_id',userId);if(error){setStatus('Impossible de supprimer le statut : '+error.message);return}setMemberStatuses(current=>current.filter(item=>item.id!==id))}
  async function publish(e:any){
   e.preventDefault()
   if(!file||!userId)return
+  if(appwriteMode){setStatus('La publication de stories photo via Appwrite sera ajoutée avec le stockage sécurisé.');return}
   if(!isAllowedCommunityImage(file)){setStatus('Choisis une image JPG, PNG, WEBP ou GIF de 8 Mo maximum.');return}
   setBusy(true);setStatus('')
   let media_url:string

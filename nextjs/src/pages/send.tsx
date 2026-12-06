@@ -10,18 +10,37 @@ export default function SendPage() {
   const [body, setBody] = useState('')
   const [status, setStatus] = useState('')
   const [busy, setBusy] = useState(false)
+  const [appwriteMode, setAppwriteMode] = useState(false)
 
   useEffect(() => {
-    if (!router.isReady || typeof router.query.to !== 'string') return
+    if (!router.isReady) return
     let active = true
-    supabase.from('profiles').select('id,username').eq('id', router.query.to).maybeSingle()
-      .then(({ data }) => { if (active && data?.username) setRecipient(data.username) })
+    fetch('/api/appwrite/session',{credentials:'same-origin',cache:'no-store'}).then(async response=>{
+      const session=await response.json().catch(()=>({}))
+      if(!active)return
+      if(response.ok&&session?.authenticated){setAppwriteMode(true);return}
+      setAppwriteMode(false)
+      if(typeof router.query.to==='string'){
+        const {data}=await supabase.from('profiles').select('id,username').eq('id',router.query.to).maybeSingle()
+        if(active&&data?.username)setRecipient(data.username)
+      }
+    }).catch(()=>{if(active)setAppwriteMode(false)})
     return () => { active = false }
   }, [router.isReady, router.query.to])
 
   async function send(e: any) {
     e.preventDefault()
     setBusy(true); setStatus('')
+    if(appwriteMode){
+      const communityResponse=await fetch('/api/appwrite/community',{credentials:'same-origin',cache:'no-store'})
+      const community=await communityResponse.json().catch(()=>({}))
+      const target=(community.friends||[]).find((row:any)=>row.status==='accepted'&&row.person?.username===recipient.trim().replace(/^@/,'').toLowerCase())
+      if(!communityResponse.ok||!target?.person?.id){setStatus('Aucun ami trouvé avec ce pseudo. Les messages Appwrite sont réservés aux amis acceptés.');setBusy(false);return}
+      const response=await fetch('/api/appwrite/community',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'send_message',target_id:target.person.id,subject:subject.trim()||'Message',message:body.trim()})})
+      setBusy(false)
+      if(!response.ok){setStatus('Envoi impossible : Appwrite n’a pas pu envoyer ce message.');return}
+      setStatus('Message envoyé !');setSubject('');setBody('');return
+    }
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) { await router.push('/auth'); setBusy(false); return }
     const { data: profile, error: lookup } = await supabase.from('profiles').select('id,username')
