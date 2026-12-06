@@ -1,6 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { createHash, randomUUID } from 'crypto'
 import { findSuspiciousLinkReason, normalizeSpamContent } from '../../../lib/spamGuard'
+import { createAppwriteModerationToken } from '../../../lib/appwriteModerationToken'
 import { appwriteServerRequest, getAppwriteDatabaseId, getAppwriteServerConfig, getAppwriteSessionCookieName, isSameOriginRequest } from '../../../lib/appwriteServer'
 
 const CATEGORIES = ['harassment','harassment/threatening','hate','hate/threatening','violence','violence/graphic','sexual','sexual/minors','self-harm','self-harm/intent','self-harm/instructions','illicit','illicit/violent']
@@ -92,7 +93,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const blockedCategories = Array.isArray(settings.blocked_categories) ? settings.blocked_categories : typeof settings.blocked_categories === 'string' ? JSON.parse(settings.blocked_categories) : []
     if (settings.enabled !== true) {
       await recordModeration(config, database, userId, content, true, false, {})
-      return res.status(200).json({ allowed: true, moderation_paused: true })
+      return res.status(200).json({ allowed: true, moderation_paused: true, moderationToken: createAppwriteModerationToken(config.apiKey, userId, content) })
     }
 
     const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
@@ -123,6 +124,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(200).json({
       allowed: !blocked,
       message: blocked ? 'Ton texte a été bloqué par la modération automatique. Tu peux le modifier ou contacter un modérateur.' : undefined,
+      moderationToken: !blocked ? createAppwriteModerationToken(config.apiKey, userId, content) : undefined,
     })
   } catch {
     return res.status(503).json({ error: 'moderation_unavailable' })
