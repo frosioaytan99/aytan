@@ -37,16 +37,24 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         db.from('ai_moderation_logs').select('id,user_id,content,image_path,allowed,flagged,categories,category_scores,decision,context,reviewed_by,reviewed_at,created_at').order('created_at',{ascending:false}).limit(100)
       ])
       if(settingsError||logsError)return res.status(503).json({error:'moderation_data_read_failed'})
-      const userIds=Array.from(new Set((logs||[]).map(log=>log.user_id).filter((id):id is string=>typeof id==='string'&&id.length>0)))
+      // Include both the uploader and the private-message recipient so moderators
+      // can identify the two participants without exposing internal user IDs.
+      const userIds=Array.from(new Set((logs||[]).flatMap(log=>[
+        log.user_id,
+        log.context && typeof log.context==='object' ? log.context.recipient_id : null
+      ]).filter((id):id is string=>typeof id==='string'&&id.length>0)))
       const {data:profiles,error:profilesError}=userIds.length
         ? await db.from('profiles').select('id,username,display_name').in('id',userIds)
         : {data:[],error:null}
       if(profilesError)return res.status(503).json({error:'moderation_profiles_read_failed'})
       const profileById=new Map((profiles||[]).map(profile=>[profile.id,profile]))
       const all=await Promise.all((logs||[]).map(async log=>{
-        if(!log.image_path)return {...log,image_url:null,user_profile:log.user_id?profileById.get(log.user_id)||null:null}
+        const userProfile=log.user_id?profileById.get(log.user_id)||null:null
+        const recipientId=log.context && typeof log.context==='object' && typeof log.context.recipient_id==='string' ? log.context.recipient_id : ''
+        const recipientProfile=recipientId?profileById.get(recipientId)||null:null
+        if(!log.image_path)return {...log,image_url:null,user_profile:userProfile,recipient_profile:recipientProfile}
         const {data}=await db.storage.from('community-private').createSignedUrl(log.image_path,900)
-        return {...log,image_url:data?.signedUrl||null,user_profile:log.user_id?profileById.get(log.user_id)||null:null}
+        return {...log,image_url:data?.signedUrl||null,user_profile:userProfile,recipient_profile:recipientProfile}
       }))
       return res.status(200).json({
         settings,
