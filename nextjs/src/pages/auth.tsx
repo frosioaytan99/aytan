@@ -271,6 +271,7 @@ export default function AuthPage() {
         <Link href="/" className="brand"><span className="brand-mark">w</span><span>weshbien2<span className="brand-dot">.</span></span></Link>
         <h1>{mode === 'login' ? 'Content de te revoir !' : mode === 'signup' ? 'Bienvenue sur weshbien2 !' : 'Récupérer mon compte'}</h1>
         <p>{mode === 'login' ? (noEmailMode ? 'Connecte-toi avec ton pseudo et ton mot de passe.' : 'Connecte-toi avec ton adresse e-mail et ton mot de passe.') : mode === 'signup' ? (noEmailMode ? 'Crée ton compte avec un pseudo et un mot de passe, sans adresse e-mail.' : 'Crée ton compte personnel avec une adresse e-mail et un mot de passe.') : 'Indique l’adresse e-mail de ton compte. Nous t’enverrons un lien pour choisir un nouveau mot de passe.'}</p>
+        <a className="auth-guest-button" href="https://ai.studio/apps/d4715c0a-28d0-402c-adfd-0be3036f7163" target="_blank" rel="noopener noreferrer">Accéder au nouveau Weshbien ↗</a>
         {mode !== 'forgot' && <div className="auth-tabs" role="tablist" aria-label="Connexion ou inscription">
           <button type="button" className={mode === 'login' ? 'auth-tab active' : 'auth-tab'} onClick={() => { setMode('login'); setMessage('') }}>Connexion</button>
           <button type="button" className={mode === 'signup' ? 'auth-tab active' : 'auth-tab'} onClick={() => { setMode('signup'); setMessage('') }}>Inscription</button>
