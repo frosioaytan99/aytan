@@ -30,7 +30,7 @@ function WeshbienLogo() {
 }
 
 const menuItems: [string, string, string][] = [
-  ['Accueil', '/feed', '⌂'], ['Weshbien IA', '/assistant', '✦'], ['18+', '/individual', '⚠'], ['Explorer', '/explore', '◉'], ['Recherche', '/search', '⌕'], ['Stories', '/stories', '◌'], ['En ligne', '/online', '●'],
+  ['Accueil', '/feed', '⌂'], ['Weshbien IA', '/assistant', '✦'], ['Explorer', '/explore', '◉'], ['Recherche', '/search', '⌕'], ['Stories', '/stories', '◌'], ['En ligne', '/online', '●'],
   ['Amis', '/friends', '♧'], ['MeetMe', '/meetme', '♡'], ['Communautés', '/communities', '▤'], ['Photos', '/photos', '▧'],
   ['Forum', '/forums', '▤'], ['Questions', '/questions', '▣'], ['Notifications', '/notifications', '♧'], ['Sécurité du compte', '/security', '🔐'],
   ['Messages', '/inbox', '✉'], ['Équipe de modération', '/moderators', '🛡️'], ['Mon profil', '/profile', '♙'], ['Administration', '/admin', '♢'],
@@ -371,7 +371,6 @@ export default function App({ Component, pageProps }: AppProps) {
         {appwriteSignedIn ? <><Link prefetch={false} className="selected" href="/appwrite-community#home"><span><NavIcon name="home"/></span>Accueil</Link><Link prefetch={false} href="/appwrite-community#friends"><span><NavIcon name="profile"/></span>Amis</Link><Link prefetch={false} href="/appwrite-community#messages"><span><NavIcon name="chat"/></span>Chat</Link></> : <><Link prefetch={false} className={router.pathname === '/feed' ? 'selected' : ''} href="/feed"><span><NavIcon name="home"/></span>Accueil</Link>
         <Link prefetch={false} className={router.pathname === '/explore' ? 'selected' : ''} href="/explore"><span><NavIcon name="explore"/></span>Explorer</Link>
         <Link prefetch={false} className={router.pathname === '/online' ? 'selected' : ''} href="/online"><span><NavIcon name="explore"/></span>En ligne</Link>
-        <Link prefetch={false} className={router.pathname === '/individual' ? 'selected' : ''} href="/individual"><span aria-hidden="true">⚠️</span>18+</Link>
         <Link prefetch={false} className={router.pathname === '/inbox' || router.pathname === '/conversation' ? 'selected' : ''} href="/inbox"><span><NavIcon name="chat"/>{unreadMessages > 0 && <i className="chat-unread-dot" aria-label="Messages non lus"/>}</span>Chat</Link>
         <Link prefetch={false} className={router.pathname === '/profile' ? 'selected' : ''} href="/profile"><span><NavIcon name="profile"/></span>Profil</Link></>}
       </nav>
