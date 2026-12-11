@@ -130,6 +130,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (rateAllowed === null) return res.status(503).json({ error: 'rate_limit_check_unavailable' })
     if (!rateAllowed) return res.status(429).json({ error: 'rate_limit_exceeded', retry_after_seconds: 60 })
     const purpose = req.body?.purpose === 'private_message' ? 'private_message' : req.body?.purpose === 'individual_post' ? 'individual_post' : null
+    if (purpose === 'individual_post') return res.status(410).json({ error: 'adult_space_removed', message: 'Cet espace a été retiré de Weshbien2.' })
     const requestId = typeof req.body?.request_id === 'string' && /^[a-zA-Z0-9._:-]{1,120}$/.test(req.body.request_id) ? req.body.request_id : ''
     const recipientId = typeof req.body?.recipient_id === 'string' ? req.body.recipient_id.trim() : ''
     if (isPerchanceUpload && purpose !== 'private_message' && purpose !== 'individual_post') return res.status(400).json({ error: 'invalid_perchance_transfer_purpose' })
